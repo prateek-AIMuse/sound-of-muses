@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { AuthForm } from "@/components/auth-form";
+import { AuthShell } from "@/components/auth-shell";
+import { logIn } from "@/app/auth/actions";
+
+export const metadata: Metadata = { title: "Log in | Sound of Muses Academy" };
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+  const { next = "", error } = await searchParams;
+  return (
+    <AuthShell
+      eyebrow="Students and teachers"
+      title="Log in"
+      intro={<p>One login for everyone. We&apos;ll take you to your student, teacher or admin space.</p>}
+      aside={
+        <div className="stack-sm">
+          <h2>New here?</h2>
+          <p>Students can register with any personal email, such as Gmail or Outlook.</p>
+          <Link className="btn btn-ghost" href="/register">Register as a student</Link>
+          <p className="muted">Teaching with us? <Link href="/register/teacher">Apply as a teacher</Link>. An admin reviews every application.</p>
+        </div>
+      }
+    >
+      {error === "link" && <p className="notice notice-error">That link has expired or was already used. Log in, or request a new reset link.</p>}
+      <AuthForm action={logIn} submitLabel="Log in" footer={<p className="muted"><Link href="/forgot-password">Forgot your password?</Link></p>}>
+        <input type="hidden" name="next" value={next} />
+        <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
+        <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
+      </AuthForm>
+    </AuthShell>
+  );
+}

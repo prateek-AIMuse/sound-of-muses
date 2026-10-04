@@ -24,6 +24,12 @@ jobs:
           node-version: '24.x'
 
       - name: npm install, build, and test
+        env:
+          # NEXT_PUBLIC_ values are baked into the build, so they must be set here (Settings → Secrets → Actions).
+          # Server-only keys (SUPABASE_SERVICE_ROLE_KEY, RAZORPAY_*) go in the Azure App Service settings instead.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
         run: |
           npm install
           npm run build --if-present

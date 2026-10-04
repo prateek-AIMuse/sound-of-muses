@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sound of Muses Academy
 
-## Getting Started
+The academy's website: a public home page with the Shruti tanpura and raag clock, plus logins for
+students, teachers and admins, and fee payments through Razorpay in INR or USD.
 
-First, run the development server:
+Built with Next.js 16 (App Router), Supabase (sign-in and Postgres) and Razorpay Payment Links.
+Deployed to Azure App Service by `.github/workflows/main_soundofmuses.yml`.
+
+## What's where
+
+| Path | What it is |
+| --- | --- |
+| `/` | Home page: Shruti tanpura (recorded loops in `public/tanpura/`), raag clock, programmes, contact |
+| `/register` | Student sign-up. Any personal email works (Gmail, Outlook, iCloud…) |
+| `/register/teacher` | Teacher application. The account stays **pending** until an admin approves it |
+| `/login`, `/forgot-password` | Log in and password reset for everyone |
+| `/student` | Fees in the student's regional currency, Pay button, payment history |
+| `/teacher` | Application status; the teacher space once approved |
+| `/admin` | Approve or reject teachers, change a student's pricing region, see payments |
+| `/api/razorpay/webhook` | Marks payments as paid, expired or cancelled |
+
+## How access works
+
+- **Students** sign up with any email, confirm it from the link Supabase sends, and land in `/student`.
+- **Teachers** apply at `/register/teacher`. Their profile is created with `teacher_status = pending`;
+  they can log in and see their status, but nothing else, until an admin approves them in `/admin`.
+- **Admins** can't sign up as admins. Make the first one in the Supabase SQL editor after they register:
+  ```sql
+  update public.profiles set role = 'admin', teacher_status = null where email = 'you@example.com';
+  ```
+- Row-level security lets people read only their own rows (admins read everything). All writes go
+  through the server with the service role key, so nobody can change their own role, approval,
+  pricing region or payment status.
+
+## How regional pricing works
+
+At sign-up the server works out the student's country, in this order: a country header from a CDN in
+front of the site (Cloudflare's `cf-ipcountry`, if you add one), an IP lookup (ipapi.co), then the
+browser's time zone. India gets INR pricing; everywhere else gets USD. The region is stored on the
+profile and does not change with later visits or VPNs; an admin can override it from `/admin`.
+
+Fees live in `src/lib/pricing.ts`: every programme costs ₹5,000 per 4 classes in India and
+US$100 per 4 classes everywhere else.
+
+When a student clicks Pay, the server creates a Razorpay Payment Link for that student, programme and
+currency, and sends them to it. The result is recorded twice: when Razorpay sends the student back to
+`/student/payment-complete` (signature checked), and by the webhook (signature checked).
+
+## Setup
+
+1. **Supabase.** Create a project at supabase.com. In the SQL editor run
+   `supabase/migrations/0001_accounts_and_payments.sql`. Under Authentication → URL Configuration, set
+   the Site URL to your domain and add `https://<your-domain>/auth/callback` to the redirect URLs.
+   For real email volume, set up custom SMTP (Authentication → Emails); the built-in sender is rate-limited.
+2. **Razorpay.** Create API keys. Enable international payments (Account & Settings) so USD links work.
+   Add a webhook to `https://<your-domain>/api/razorpay/webhook` for `payment_link.paid`,
+   `payment_link.expired` and `payment_link.cancelled`, with a secret.
+3. **Keys.** Copy `.env.example` to `.env.local` for local work. For production:
+   - GitHub → Settings → Secrets → Actions: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+     `NEXT_PUBLIC_SITE_URL` (these are built into the site, so the workflow needs them).
+   - Azure App Service → Settings → Environment variables: the same three, plus
+     `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+
+Until the keys are set the site still builds and the home page works; the login forms say sign-in
+isn't set up yet.
+
+## Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
+npm run lint
+npm run build
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
