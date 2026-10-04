@@ -1,8 +1,10 @@
 import type { Region } from "@/lib/region";
 
 /* Programme fees by pricing region. Amounts are whole rupees / whole dollars.
-   SAMPLE PRICES: replace these with the academy's real fees before taking payments. */
-export const PRICES_CONFIRMED = false;
+   Every programme is billed per block of 4 classes: ₹5,000 in India, US$100 everywhere else. */
+export const PRICES_CONFIRMED = true;
+
+const PER_4_CLASSES: Program["price"] = { IN: { currency: "INR", amount: 5000 }, INTL: { currency: "USD", amount: 100 } };
 
 export type Program = {
   id: string;
@@ -17,22 +19,22 @@ export const PROGRAMS: Program[] = [
     id: "hindustani-foundations",
     name: "Foundations of Hindustani Vocals",
     level: "Beginner · 12 weeks",
-    billing: "full course",
-    price: { IN: { currency: "INR", amount: 9000 }, INTL: { currency: "USD", amount: 180 } },
+    billing: "per 4 classes",
+    price: PER_4_CLASSES,
   },
   {
     id: "bollywood-contemporary",
     name: "Bollywood & Contemporary Vocals",
     level: "Beginner to intermediate · 10 weeks",
-    billing: "full course",
-    price: { IN: { currency: "INR", amount: 7500 }, INTL: { currency: "USD", amount: 150 } },
+    billing: "per 4 classes",
+    price: PER_4_CLASSES,
   },
   {
     id: "riyaz-professionals",
     name: "Riyaz for Working Professionals",
     level: "All levels · ongoing",
-    billing: "per month",
-    price: { IN: { currency: "INR", amount: 3000 }, INTL: { currency: "USD", amount: 60 } },
+    billing: "per 4 classes",
+    price: PER_4_CLASSES,
   },
 ];
 

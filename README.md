@@ -39,8 +39,8 @@ front of the site (Cloudflare's `cf-ipcountry`, if you add one), an IP lookup (i
 browser's time zone. India gets INR pricing; everywhere else gets USD. The region is stored on the
 profile and does not change with later visits or VPNs; an admin can override it from `/admin`.
 
-Fees live in `src/lib/pricing.ts`. **The amounts there are samples.** Set the real INR and USD fees,
-then set `PRICES_CONFIRMED = true` (the admin page shows a warning until you do).
+Fees live in `src/lib/pricing.ts`: every programme costs ₹5,000 per 4 classes in India and
+US$100 per 4 classes everywhere else.
 
 When a student clicks Pay, the server creates a Razorpay Payment Link for that student, programme and
 currency, and sends them to it. The result is recorded twice: when Razorpay sends the student back to
