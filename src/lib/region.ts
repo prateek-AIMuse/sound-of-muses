@@ -1,5 +1,7 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
 /* Works out whether a visitor pays in INR (India) or USD (everywhere else).
-   Checked in order: a country header from a CDN in front of the site, an IP lookup, then the
+   Checked in order: Cloudflare's own geolocation of the request, a country header, an IP lookup, then the
    browser's time zone. The result is stored on the profile at sign-up, and only an admin can change it. */
 
 export type Region = "IN" | "INTL";
@@ -13,7 +15,7 @@ export const regionFor = (country: string | null): Region => (country === "IN" ?
 function clientIp(h: Headers): string | null {
   const raw = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-client-ip") || h.get("x-real-ip");
   if (!raw) return null;
-  /* Azure App Service appends the port: "203.0.113.7:51234" */
+  /* Some hosts append the port: "203.0.113.7:51234" */
   const ip = raw.includes(".") && raw.includes(":") ? raw.split(":")[0] : raw.replace(/^\[|\]:\d+$/g, "");
   if (/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd)/i.test(ip)) return null;
   return ip;
@@ -34,7 +36,19 @@ async function lookupCountry(ip: string): Promise<string | null> {
   }
 }
 
+/* On Cloudflare Workers every request carries the visitor's country in request.cf */
+function cloudflareCountry(): string | null {
+  try {
+    const c = (getCloudflareContext().cf as { country?: string } | undefined)?.country?.toUpperCase();
+    return c && /^[A-Z]{2}$/.test(c) && c !== "XX" && c !== "T1" ? c : null;
+  } catch {
+    return null; /* not running on Workers */
+  }
+}
+
 export async function detectRegion(h: Headers, timeZone?: string | null): Promise<RegionResult> {
+  const cf = cloudflareCountry();
+  if (cf) return { country: cf, region: regionFor(cf), source: "header" };
   for (const name of COUNTRY_HEADERS) {
     const v = h.get(name)?.toUpperCase();
     if (v && /^[A-Z]{2}$/.test(v) && v !== "XX") return { country: v, region: regionFor(v), source: "header" };

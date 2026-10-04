@@ -4,7 +4,8 @@ The academy's website: a public home page with the Shruti tanpura and raag clock
 students, teachers and admins, and fee payments through Razorpay in INR or USD.
 
 Built with Next.js 16 (App Router), Supabase (sign-in and Postgres) and Razorpay Payment Links.
-Deployed to Azure App Service by `.github/workflows/main_soundofmuses.yml`.
+Hosted on Cloudflare Workers (free plan) through the OpenNext adapter, deployed by
+`.github/workflows/deploy-cloudflare.yml` on every push to `main`.
 
 ## What's where
 
@@ -34,9 +35,8 @@ Deployed to Azure App Service by `.github/workflows/main_soundofmuses.yml`.
 
 ## How regional pricing works
 
-At sign-up the server works out the student's country, in this order: a country header from a CDN in
-front of the site (Cloudflare's `cf-ipcountry`, if you add one), an IP lookup (ipapi.co), then the
-browser's time zone. India gets INR pricing; everywhere else gets USD. The region is stored on the
+At sign-up the server works out the student's country, in this order: Cloudflare's geolocation of the
+request (`request.cf.country`), a country header, an IP lookup (ipapi.co), then the browser's time zone. India gets INR pricing; everywhere else gets USD. The region is stored on the
 profile and does not change with later visits or VPNs; an admin can override it from `/admin`.
 
 Fees live in `src/lib/pricing.ts`: every programme costs ₹5,000 per 4 classes in India and
@@ -55,11 +55,20 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
 2. **Razorpay.** Create API keys. Enable international payments (Account & Settings) so USD links work.
    Add a webhook to `https://<your-domain>/api/razorpay/webhook` for `payment_link.paid`,
    `payment_link.expired` and `payment_link.cancelled`, with a secret.
-3. **Keys.** Copy `.env.example` to `.env.local` for local work. For production:
-   - GitHub → Settings → Secrets → Actions: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-     `NEXT_PUBLIC_SITE_URL` (these are built into the site, so the workflow needs them).
-   - Azure App Service → Settings → Environment variables: the same three, plus
+3. **Cloudflare.** Create a free account at dash.cloudflare.com and open Workers & Pages once so your
+   `*.workers.dev` subdomain is set up. Create an API token from the **Edit Cloudflare Workers**
+   template and note your Account ID.
+4. **Keys.** Copy `.env.example` to `.env.local` for `npm run dev`, or `.dev.vars.example` to `.dev.vars`
+   for `npm run preview`. For production:
+   - GitHub → Settings → Secrets and variables → Actions: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+     `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`
+     (the `NEXT_PUBLIC_` values are built into the site, so the workflow needs them).
+   - Cloudflare → Workers & Pages → soundofmuses → Settings → Variables and Secrets (as **Secrets**):
      `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+     The Worker exists after the first deploy; or set them earlier with `npx wrangler secret put NAME`.
+5. **Domain (optional).** In the Worker's Settings → Domains & Routes, add a custom domain such as
+   `soundofmusesacademy.com` (the domain must be on Cloudflare DNS). Update `NEXT_PUBLIC_SITE_URL`
+   and the Supabase redirect URLs to match.
 
 Until the keys are set the site still builds and the home page works; the login forms say sign-in
 isn't set up yet.
@@ -70,5 +79,6 @@ isn't set up yet.
 npm install
 npm run dev      # http://localhost:3000
 npm run lint
-npm run build
+npm run preview  # Cloudflare build, served by Wrangler at http://localhost:8787
+npm run deploy   # build and deploy to Cloudflare from your machine (after `npx wrangler login`)
 ```
