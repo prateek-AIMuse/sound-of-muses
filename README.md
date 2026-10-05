@@ -6,6 +6,8 @@ students, teachers and admins, and fee payments through Razorpay in INR or USD.
 Built with Next.js 16 (App Router), Supabase (sign-in and Postgres) and Razorpay Payment Links.
 Hosted on Cloudflare Workers (free plan) through the OpenNext adapter, deployed by
 `.github/workflows/deploy-cloudflare.yml` on every push to `main`.
+`vercel.json` switches off Vercel's automatic deployments for this repository: Vercel's free plan
+doesn't allow commercial use, and the site lives on Cloudflare.
 
 ## What's where
 
