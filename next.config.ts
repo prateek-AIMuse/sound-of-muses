@@ -3,6 +3,8 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  /* Photos are pre-sized WebP files in public/images; Workers has no image optimiser configured */
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

@@ -1,8 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
 import "./landing/landing.css";
 import { LandingClient } from "./landing/landing-client";
 
-/* The public home page: Shruti tanpura, raag clock, programmes, roadmap and contact.
+/* The public home page: founder hero, Shruti tanpura, founder story, raag clock, programmes,
+   roadmap and contact. Photos of Himangi Vishwaroop are in public/images/founder.
    The interactive parts are wired up by LandingClient once the page is in the browser. */
 export default function HomePage() {
   return (
@@ -11,6 +13,7 @@ export default function HomePage() {
         <div className="wrap">
           <a className="brand" href="#top"><b>Sound of Muses</b><span>Academy</span></a>
           <nav aria-label="Sections">
+            <a href="#founder">Founder</a>
             <a href="#clock">Raag clock</a>
             <a href="#programs">Programmes</a>
             <a href="#road">Road ahead</a>
@@ -22,15 +25,31 @@ export default function HomePage() {
       </header>
 
       <main className="wrap" id="top">
-        <section>
+        <section className="hero-photo" aria-labelledby="hero-title">
+          <div className="hero-media">
+            <Image className="hero-img" src="/images/founder/hero-stage.webp" alt="Himangi Vishwaroop singing into a microphone on a stage lit in purple" fill priority sizes="100vw" />
+            <div className="hero-shade" aria-hidden="true" />
+          </div>
+          <div className="hero-copy">
+            <p className="eyebrow">Live 1:1 online classes · kids &amp; adults · worldwide</p>
+            <h1 id="hero-title">Understand music. <em>Find your voice.</em></h1>
+            <p className="hero-lede">Learn Hindustani classical, semi-classical, Bollywood, ghazals, bhajans and abhangs with award-winning vocalist and All India Radio artist Himangi Vishwaroop.</p>
+            <div className="cta-row">
+              <Link className="btn" href="/register">Book a free trial</Link>
+              <a className="btn ghost on-dark" href="#programs">Explore courses</a>
+            </div>
+            <p className="hero-partner">Strategic partner <b>Radio Mirchi</b></p>
+          </div>
+        </section>
+
+        <section id="riyaz">
           <div className="hero">
             <div className="copy">
-              <p className="eyebrow">Indian music academy · online, worldwide</p>
-              <h1>Every lesson starts by finding your <em>Sa</em>.</h1>
+              <p className="eyebrow">Shruti · try it now</p>
+              <h2 className="riyaz-title">Every lesson starts by finding your <em>Sa</em>.</h2>
               <p className="deva" aria-hidden="true">सा रे ग म प ध नि सां</p>
-              <p className="lede">Sound of Muses Academy teaches Hindustani and contemporary Indian vocals to students, working professionals and music lovers anywhere in the world. We keep the old discipline of riyaz and listening, fit it around your real schedule, and are building AI practice tools that give feedback on pitch and shruti.</p>
+              <p className="lede">Every riyaz begins by tuning in with the tanpura. Pick the key where your voice feels easy, press play and hum Sa with the drone. Our classes keep the old discipline of riyaz and listening, fit around your real schedule, and add AI practice tools that give feedback on pitch and shruti.</p>
               <div className="cta-row">
-                <a className="btn" href="#programs">Find your programme</a>
                 <a className="btn ghost" href="#clock">Explore the raag clock</a>
               </div>
             </div>
@@ -86,6 +105,51 @@ export default function HomePage() {
               <p className="note" id="sound-status" aria-live="polite"></p>
               <p className="note">Pick the key where your voice feels easy, then hum Sa with the drone. Most male voices sit near Safed 1 to Kali 2, most female voices near Safed 4 to Safed 5. Use fine tune to match a harmonium or another instrument.</p>
             </div>
+          </div>
+        </section>
+
+        <section id="founder" aria-labelledby="founder-title">
+          <div className="founder-grid">
+            <figure className="founder-photo">
+              <Image src="/images/founder/portrait-green.webp" alt="Himangi Vishwaroop in a green dress, holding a microphone, among potted plants" width={900} height={1352} sizes="(max-width: 860px) 90vw, 420px" />
+            </figure>
+            <div className="founder-copy">
+              <p className="eyebrow">Meet the founder</p>
+              <h2 id="founder-title">Himangi Vishwaroop</h2>
+              <p className="founder-role">Vocalist, composer and vocal coach · All India Radio artist</p>
+              <p>Music has always been at the heart of Himangi&apos;s journey. She began learning Hindustani classical music as a child under her mother, Rucha Vishwaroop, and trained with the Shankar Mahadevan Academy from 2014, joining its faculty in 2018.</p>
+              <p>She started out as an IT engineer before giving herself fully to teaching and performing. She has worked as an assistant to Marathi music director Shri Ashok Patki Ji and trained further under Shri Sanjay Vidyarthi Ji with T-Series.</p>
+              <dl className="honours">
+                <div><dt>CLEF Music Award</dt><dd>for her Marathi single <i>Mi Ek Ninavi Mavala</i></dd></div>
+                <div><dt>Women Singer of the Year</dt><dd>2023</dd></div>
+                <div><dt>All India Radio</dt><dd>award-winning artist</dd></div>
+                <div><dt>Shankar Mahadevan Academy</dt><dd>faculty since 2018</dd></div>
+              </dl>
+              <blockquote>Every voice has a story waiting to be heard.</blockquote>
+            </div>
+          </div>
+
+          <div className="gallery-head">
+            <h3>On stage</h3>
+            <p className="muted">Performances and recognition from Himangi&apos;s journey.</p>
+          </div>
+          <div className="gallery">
+            <figure className="g-tall"><Image src="/images/founder/stage-harmonium.webp" alt="Himangi Vishwaroop singing on stage in a pink dupatta, with a harmonium player beside her" width={900} height={1350} sizes="(max-width: 720px) 45vw, 260px" /></figure>
+            <figure className="g-tall"><Image src="/images/founder/stage-lehenga.webp" alt="Himangi Vishwaroop smiling on stage in a pink lehenga under green stage lights" width={853} height={1280} sizes="(max-width: 720px) 45vw, 260px" /></figure>
+            <figure className="g-tall"><Image src="/images/founder/temple-saree.webp" alt="Himangi Vishwaroop in a blue silk saree beside carved stone pillars" width={719} height={1280} sizes="(max-width: 720px) 45vw, 260px" /></figure>
+            <figure className="g-tall"><Image src="/images/founder/award-annual-global.webp" alt="Himangi Vishwaroop receiving a certificate on stage at an Annual Global awards event" width={900} height={1352} sizes="(max-width: 720px) 45vw, 260px" /></figure>
+            <figure className="g-wide"><Image src="/images/founder/award-felicitation.webp" alt="Himangi Vishwaroop being felicitated with a gift on stage" width={1200} height={656} sizes="(max-width: 720px) 90vw, 530px" /></figure>
+            <figure className="g-wide"><Image src="/images/founder/award-stage.webp" alt="Himangi Vishwaroop in a yellow silk saree receiving a certificate on stage as fellow musicians applaud" width={1200} height={674} sizes="(max-width: 720px) 90vw, 530px" /></figure>
+          </div>
+
+          <div className="why-block">
+            <h3>Why Sound of Muses</h3>
+            <ul className="why">
+              <li>One-on-one and small-group classes built around your voice and goals</li>
+              <li>Fundamentals first: vocal technique, musicality and riyaz discipline</li>
+              <li>Performance opportunities that remove stage fear</li>
+              <li>AI-assisted practice and progress tracking, with the warmth of a real guru</li>
+            </ul>
           </div>
         </section>
 
@@ -197,25 +261,6 @@ export default function HomePage() {
           </ol>
         </section>
 
-        <section id="founder">
-          <div className="founder">
-            <div style={{ display: "grid", gap: 18, minWidth: 0 }}>
-              <p className="eyebrow">From the founder</p>
-              <blockquote>The discipline of riyaz and the power of technology can change how the world learns Indian music.</blockquote>
-              <p className="lede">The academy is led by a technologist and lifelong music learner who wants structured lessons, honest feedback and a global community to sit together, for people who treat music as both a serious craft and a lifelong companion.</p>
-            </div>
-            <div style={{ display: "grid", gap: 14, alignContent: "start", minWidth: 0 }}>
-              <h3>Why Sound of Muses</h3>
-              <ul className="why">
-                <li>Deep respect for Indian traditions, gharanas and regional styles</li>
-                <li>A practical approach that fits work, study and family</li>
-                <li>Fundamentals first, not only song covers</li>
-                <li>AI-assisted practice and feedback on the roadmap</li>
-                <li>A safe, encouraging space to experiment and grow</li>
-              </ul>
-            </div>
-          </div>
-        </section>
 
         <section id="contact">
           <div className="contact">
