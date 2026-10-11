@@ -1,30 +1,30 @@
-/* Sound of Muses design tokens. Night indigo ink, marigold accent; Rozha One for display,
-   Hind for reading, IBM Plex Mono for labels and numbers. Light and dark themes. */
+/* Sound of Muses design tokens, taken from soundofmusesacademy.com: black and white with a
+   golden-yellow accent (#FCB813) and light grey panels; Playfair Display headings, Open Sans text. */
 :root {
-  --bg: #EEF0F6;
-  --surface: #F9FAFD;
-  --ink: #1D1A3A;
-  --muted: #59577A;
-  --line: #D2D4E4;
-  --accent: #E39B12;
-  --accent-ink: #8F5400;
-  --accent-soft: #F8E6C2;
-  --night: #1D1A3A;
-  --on-night: #F3F1FA;
+  --bg: #FFFFFF;
+  --surface: #F5F5F3;
+  --ink: #111111;
+  --muted: #5B5B5B;
+  --line: #E2E2E2;
+  --accent: #FCB813;
+  --accent-ink: #8A5A00;
+  --accent-soft: #FEF1CC;
+  --night: #0E0E0E;
+  --on-night: #FFFFFF;
   --ok: #1F7A4D;
   --ok-soft: #DDF1E6;
   --bad: #B3261E;
   --bad-soft: #F8DEDC;
-  --display: var(--font-display), "Rozha One", "Noto Serif Devanagari", Georgia, serif;
-  --body: var(--font-body), "Hind", "Segoe UI", system-ui, sans-serif;
-  --mono: var(--font-mono), "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --display: var(--font-display), var(--font-deva), "Playfair Display", Georgia, serif;
+  --body: var(--font-body), var(--font-deva), "Open Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: var(--body);
   --step--1: 0.8125rem; --step-0: 1rem; --step-1: 1.25rem; --step-2: 1.6rem; --step-3: 2.25rem; --step-4: clamp(2.4rem, 6vw, 4.1rem);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #15132B; --surface: #1F1C3C; --ink: #EDEBF7; --muted: #A9A6C8; --line: #36325E;
-    --accent: #F2B035; --accent-ink: #F5C15E; --accent-soft: #3A2F35; --night: #0F0D22; --on-night: #F3F1FA;
+    --bg: #0B0B0B; --surface: #171717; --ink: #F4F4F4; --muted: #A9A9A9; --line: #2B2B2B;
+    --accent: #FCB813; --accent-ink: #FCC94A; --accent-soft: #2B2410; --night: #000000; --on-night: #FFFFFF;
     --ok: #7FD8A6; --ok-soft: #1D3A2D; --bad: #F2A39D; --bad-soft: #43201F;
     color-scheme: dark;
   }
@@ -34,7 +34,7 @@
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: var(--step-0); line-height: 1.6; }
-h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.08; text-wrap: balance; margin: 0; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.08; text-wrap: balance; margin: 0; }
 h1 { font-size: var(--step-3); }
 h2 { font-size: var(--step-2); }
 h3 { font-size: var(--step-1); }
@@ -63,10 +63,11 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .role-pill { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
 
-.btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; border-radius: 999px; padding: 10px 20px; border: 1px solid var(--ink); background: var(--ink); color: var(--bg); text-decoration: none; font-weight: 500; }
-.btn:hover { background: var(--accent); border-color: var(--accent); color: #1D1A3A; }
+.btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; border-radius: 999px; padding: 10px 20px; border: 1px solid var(--accent); background: var(--accent); color: #111111; text-decoration: none; font-weight: 600; }
+.btn:hover { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .btn:disabled { opacity: 0.6; cursor: progress; }
 .btn-ghost { background: transparent; color: var(--ink); }
+.btn-ghost { border-color: var(--ink); }
 .btn-ghost:hover { background: transparent; border-color: var(--accent); color: var(--accent-ink); }
 .btn-small { padding: 6px 14px; font-size: 0.9rem; }
 .btn-block { width: 100%; }
@@ -103,8 +104,8 @@ code { font-family: var(--mono); font-size: 0.9em; }
 /* Dashboards */
 .hello { display: grid; gap: 10px; }
 .region-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 28px; align-items: center; background: var(--night); color: var(--on-night); border-radius: 18px; padding: 20px 22px; }
-.region-card .eyebrow { color: #F2B035; }
-.region-card .muted { color: #C9C5E6; }
+.region-card .eyebrow { color: #FCB813; }
+.region-card .muted { color: #BDBDBD; }
 .region-name { font-family: var(--display); font-size: var(--step-2); }
 @media (max-width: 620px) { .region-card { grid-template-columns: minmax(0, 1fr); } }
 .program-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
