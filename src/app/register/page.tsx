@@ -16,7 +16,7 @@ export default function RegisterStudent() {
         <div className="stack-sm">
           <h2>Fees in your currency</h2>
           <p>Students in India pay in rupees (INR). Students anywhere else pay in US dollars (USD). We set this from where you register, and you&apos;ll see your fees after you log in.</p>
-          <p className="muted">Want to teach? <Link href="/register/teacher">Apply as a teacher</Link>.</p>
+          <p className="muted">Teaching with us? Teachers use an academy email: <Link href="/register/teacher">apply as a teacher</Link>.</p>
         </div>
       }
     >

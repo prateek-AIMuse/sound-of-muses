@@ -7,3 +7,8 @@ RAZORPAY_KEY_ID=rzp_test_xxxxxxxx
 RAZORPAY_KEY_SECRET=your-key-secret
 RAZORPAY_WEBHOOK_SECRET=your-webhook-secret
 NEXT_PUBLIC_SITE_URL=http://localhost:8787
+
+# Accounts: these emails become admins at login (comma-separated)
+ADMIN_EMAILS=you@example.com
+# Optional: teachers must use this email domain (default soundofmusesacademy.com)
+# NEXT_PUBLIC_TEACHER_EMAIL_DOMAIN=soundofmusesacademy.com

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { adminEmails } from "@/lib/accounts";
 import { supabaseConfigured } from "@/lib/env";
 
 export type Role = "student" | "teacher" | "admin";
@@ -24,7 +25,14 @@ export async function getCurrentProfile(): Promise<Profile | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   const { data } = await supabase.from("profiles").select("*").eq("id", user.id).single();
-  return (data as Profile) ?? null;
+  const profile = (data as Profile) ?? null;
+
+  /* Emails in ADMIN_EMAILS become admins on their first confirmed login, so the academy never needs SQL for this */
+  if (profile && profile.role !== "admin" && user.email_confirmed_at && adminEmails().includes((user.email ?? "").toLowerCase())) {
+    await createAdminClient().from("profiles").update({ role: "admin", teacher_status: null }).eq("id", user.id);
+    return { ...profile, role: "admin", teacher_status: null };
+  }
+  return profile;
 }
 
 /* Sends the visitor to log in, or to their own dashboard if they lack the role */

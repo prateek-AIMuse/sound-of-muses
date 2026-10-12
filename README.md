@@ -24,13 +24,21 @@ doesn't allow commercial use, and the site lives on Cloudflare.
 
 ## How access works
 
-- **Students** sign up with any email, confirm it from the link Supabase sends, and land in `/student`.
-- **Teachers** apply at `/register/teacher`. Their profile is created with `teacher_status = pending`;
-  they can log in and see their status, but nothing else, until an admin approves them in `/admin`.
-- **Admins** can't sign up as admins. Make the first one in the Supabase SQL editor after they register:
-  ```sql
-  update public.profiles set role = 'admin', teacher_status = null where email = 'you@example.com';
-  ```
+- **Students** sign up at `/register` with any email (Gmail, Outlook, iCloud…), confirm it from the
+  link Supabase sends, and land in `/student`.
+- **Teachers** use an academy address on `@soundofmusesacademy.com`, which the academy creates for them.
+  Either an admin invites them from `/admin` (approved straight away; they choose a password from the
+  email), or they apply at `/register/teacher` and stay **pending** until an admin approves them.
+  A teacher sign-up from any other domain is refused by the form, and the database turns it into a
+  student account anyway (`supabase/migrations/0002_teacher_domain.sql`).
+- **Admins** log in at `/login` like everyone else. Put their emails, comma-separated, in the
+  `ADMIN_EMAILS` secret: those accounts become admins on their first confirmed login. Nobody can sign
+  up as an admin. (Without `ADMIN_EMAILS`, make one in the Supabase SQL editor:
+  `update public.profiles set role = 'admin', teacher_status = null where email = 'you@example.com';`)
+- **Admin powers** (`/admin` → All accounts → Manage): change anyone's role, approve or revoke a
+  teacher, email a password reset link, suspend or restore login, and delete an account. Accounts with
+  paid fees can't be deleted (suspend them instead), and admins can't change, suspend or delete their
+  own account. An email in `ADMIN_EMAILS` is made admin again at its next login.
 - Row-level security lets people read only their own rows (admins read everything). All writes go
   through the server with the service role key, so nobody can change their own role, approval,
   pricing region or payment status.
@@ -51,8 +59,10 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
 ## Setup
 
 1. **Supabase.** Create a project at supabase.com. In the SQL editor run
-   `supabase/migrations/0001_accounts_and_payments.sql`. Under Authentication → URL Configuration, set
-   the Site URL to your domain and add `https://<your-domain>/auth/callback` to the redirect URLs.
+   `supabase/migrations/0001_accounts_and_payments.sql`, then `0002_teacher_domain.sql`.
+   Under Authentication → URL Configuration, set
+   the Site URL to your domain and add `https://<your-domain>/**` to the redirect URLs (covers
+   `/auth/callback` for sign-up and resets, and `/auth/update-password` for teacher invitations).
    For real email volume, set up custom SMTP (Authentication → Emails); the built-in sender is rate-limited.
 2. **Razorpay.** Create API keys. Enable international payments (Account & Settings) so USD links work.
    Add a webhook to `https://<your-domain>/api/razorpay/webhook` for `payment_link.paid`,
@@ -66,7 +76,8 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
      `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`
      (the `NEXT_PUBLIC_` values are built into the site, so the workflow needs them).
    - Cloudflare → Workers & Pages → soundofmuses → Settings → Variables and Secrets (as **Secrets**):
-     `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+     `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
+     and `ADMIN_EMAILS` (the admins' emails, comma-separated).
      The Worker exists after the first deploy; or set them earlier with `npx wrangler secret put NAME`.
 5. **Domain (optional).** In the Worker's Settings → Domains & Routes, add a custom domain such as
    `soundofmusesacademy.com` (the domain must be on Cloudflare DNS). Update `NEXT_PUBLIC_SITE_URL`
