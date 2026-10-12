@@ -6,6 +6,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/env";
 import { detectRegion } from "@/lib/region";
 import { dashboardFor, type Role } from "@/lib/auth";
+import { TEACHER_EMAIL_DOMAIN, isTeacherEmail } from "@/lib/accounts";
 
 export type FormState = { error?: string; message?: string } | null;
 
@@ -62,6 +63,7 @@ export async function registerTeacher(_: FormState, form: FormData): Promise<For
   const specialisation = str(form, "specialisation"), years = parseInt(str(form, "experience_years"), 10);
   if (!fullName) return { error: "Enter your name." };
   if (!validEmail(email)) return { error: "Enter a valid email address." };
+  if (!isTeacherEmail(email)) return { error: `Teachers sign up with the @${TEACHER_EMAIL_DOMAIN} email the academy created for them. If you don't have one yet, email info@soundofmusesacademy.com.` };
   const pwError = checkPassword(password); if (pwError) return { error: pwError };
   if (!specialisation) return { error: "Tell us what you teach, for example Hindustani vocals or tabla." };
   const sample = str(form, "sample_url");
