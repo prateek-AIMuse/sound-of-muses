@@ -455,19 +455,24 @@ export function initLanding() {
   const answers = {};
   const progs = [...document.querySelectorAll(".program")];
   const resultEl = document.getElementById("finder-result");
-  const NAMES = { hindustani: "Foundations of Hindustani Vocals", bollywood: "Bollywood & Contemporary Vocals", riyaz: "Riyaz for Working Professionals" };
+  const NAMES = { hindustani: "Foundations of Hindustani Vocals", bollywood: "Bollywood & Contemporary Vocals", riyaz: "Riyaz for Working Professionals", karaoke: "Karaoke Pro", kids: "Kids Tune Factory" };
   document.querySelectorAll("#finder .chip").forEach(b => b.addEventListener("click", () => {
     const q = b.dataset.q; answers[q] = b.dataset.v;
     document.querySelectorAll(`#finder .chip[data-q="${q}"]`).forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-    if (!answers[1] || !answers[2]) { resultEl.textContent = "One more answer and we'll mark a programme."; return; }
+    const left = ["0", "1", "2"].filter(k => !answers[k]).length;
+    if (left) { resultEl.textContent = left === 1 ? "One more answer and we'll mark a programme." : `${left} more answers and we'll mark a programme.`; return; }
     let pick;
-    if (answers[2] === "little") pick = "riyaz";
+    if (answers[0] === "kid") pick = answers[1] === "classical" ? "hindustani" : "kids";
+    else if (answers[2] === "little") pick = "riyaz";
+    else if (answers[1] === "karaoke") pick = "karaoke";
     else if (answers[1] === "film") pick = "bollywood";
     else pick = "hindustani";
     const why = {
+      kids: "Songs, games and the basics of music in a small, friendly group.",
       riyaz: "Short daily plans with weekend corrections keep you moving even in a busy week.",
+      karaoke: "You'll master popular songs that suit your voice and learn to sing them with confidence.",
       bollywood: "You'll work on songs that suit your range, with expression and mic technique.",
-      hindustani: answers[1] === "both" ? "Classical fundamentals make every film song easier later. Start here." : "Swaras, alankars and your first bandish, with a weekly live class."
+      hindustani: answers[0] === "kid" ? "Hindustani classical is open to children from 7, and builds a strong foundation." : answers[1] === "both" ? "Classical fundamentals make every other style easier later. Start here." : "Swaras, alankars and your first bandish, with a weekly live class."
     }[pick];
     progs.forEach(p => p.classList.toggle("match", p.dataset.p === pick));
     resultEl.innerHTML = `We suggest <b>${NAMES[pick]}</b>. ${why}`;

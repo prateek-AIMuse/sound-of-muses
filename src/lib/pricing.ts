@@ -36,6 +36,20 @@ export const PROGRAMS: Program[] = [
     billing: "per 4 classes",
     price: PER_4_CLASSES,
   },
+  {
+    id: "karaoke-pro",
+    name: "Karaoke Pro",
+    level: "Ages 7+ · 12 weeks · groups of 4–5",
+    billing: "per 4 classes",
+    price: PER_4_CLASSES,
+  },
+  {
+    id: "kids-tune-factory",
+    name: "Kids Tune Factory",
+    level: "Ages 6–12 · 12 weeks · groups of 4–5",
+    billing: "per 4 classes",
+    price: PER_4_CLASSES,
+  },
 ];
 
 export const programById = (id: string) => PROGRAMS.find((p) => p.id === id);

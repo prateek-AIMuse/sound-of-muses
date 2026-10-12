@@ -184,18 +184,26 @@ export default function HomePage() {
         <section id="programs">
           <div className="sec-head">
             <p className="eyebrow">Programmes</p>
-            <h2>Three ways to begin</h2>
-            <p className="lede">We are starting with a few focused programmes and will add more genres, instruments and specialisations over time.</p>
+            <h2>Five ways to begin</h2>
+            <p className="lede">From a child&apos;s first song to a working professional&apos;s daily riyaz. Every programme is ₹5,000 or US$100 per 4 classes, depending on where you live.</p>
           </div>
 
           <div className="finder" id="finder">
-            <h3>Not sure which one fits? Answer two questions.</h3>
+            <h3>Not sure which one fits? Answer three questions.</h3>
+            <div className="q">
+              <span id="q0-label">Who is learning?</span>
+              <div className="opts" role="group" aria-labelledby="q0-label">
+                <button type="button" className="chip" data-q="0" data-v="kid" aria-pressed="false">A child, 6 to 12</button>
+                <button type="button" className="chip" data-q="0" data-v="adult" aria-pressed="false">A teen or adult</button>
+              </div>
+            </div>
             <div className="q">
               <span id="q1-label">What draws you in?</span>
               <div className="opts" role="group" aria-labelledby="q1-label">
                 <button type="button" className="chip" data-q="1" data-v="classical" aria-pressed="false">Raag and classical depth</button>
                 <button type="button" className="chip" data-q="1" data-v="film" aria-pressed="false">Film and contemporary songs</button>
-                <button type="button" className="chip" data-q="1" data-v="both" aria-pressed="false">A bit of both</button>
+                <button type="button" className="chip" data-q="1" data-v="karaoke" aria-pressed="false">Singing popular songs with confidence</button>
+                <button type="button" className="chip" data-q="1" data-v="both" aria-pressed="false">A bit of everything</button>
               </div>
             </div>
             <div className="q">
@@ -242,6 +250,28 @@ export default function HomePage() {
                 <li>First in line for AI pitch feedback</li>
               </ul>
             </article>
+            <article className="program" data-p="karaoke">
+              <span className="match-badge">Suggested for you</span>
+              <p className="tag">Ages 7+ · 12 weeks · groups of 4–5</p>
+              <h3>Karaoke Pro</h3>
+              <p className="fit">Master the popular songs you love, and sing them with confidence.</p>
+              <ul>
+                <li>Songs chosen to suit your voice and range</li>
+                <li>Breath, pitch and expression over a backing track</li>
+                <li>Small group, so you get used to singing in front of others</li>
+              </ul>
+            </article>
+            <article className="program" data-p="kids">
+              <span className="match-badge">Suggested for you</span>
+              <p className="tag">Ages 6–12 · 12 weeks · groups of 4–5</p>
+              <h3>Kids Tune Factory</h3>
+              <p className="fit">Fun, interactive singing that teaches the basics of music.</p>
+              <ul>
+                <li>Songs, games and rhythm activities</li>
+                <li>Sa, sur and taal, explained for young learners</li>
+                <li>A friendly small group to sing with</li>
+              </ul>
+            </article>
           </div>
           <p className="fine">All programmes run online. Offline and hybrid batches will be announced later. Founding batches are kept small. <Link href="/register">Register as a student</Link> to see fees in your currency and pay online.</p>
         </section>
@@ -280,6 +310,8 @@ export default function HomePage() {
                   <option>Foundations of Hindustani Vocals</option>
                   <option>Bollywood &amp; Contemporary Vocals</option>
                   <option>Riyaz for Working Professionals</option>
+                  <option>Karaoke Pro</option>
+                  <option>Kids Tune Factory</option>
                   <option>Teacher or academy partnership</option>
                   <option>Early access to the AI practice portal</option>
                   <option>Something else</option>
