@@ -77,7 +77,8 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
      (the `NEXT_PUBLIC_` values are built into the site, so the workflow needs them).
    - Cloudflare → Workers & Pages → soundofmuses → Settings → Variables and Secrets (as **Secrets**):
      `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
-     and `ADMIN_EMAILS` (the admins' emails, comma-separated).
+     and `ADMIN_EMAILS` (the admins' emails, comma-separated). Add them as **Secret** (encrypted).
+     `wrangler.jsonc` sets `keep_vars` so plain-text variables added in the dashboard also survive deploys.
      The Worker exists after the first deploy; or set them earlier with `npx wrangler secret put NAME`.
 5. **Domain (optional).** In the Worker's Settings → Domains & Routes, add a custom domain such as
    `soundofmusesacademy.com` (the domain must be on Cloudflare DNS). Update `NEXT_PUBLIC_SITE_URL`
