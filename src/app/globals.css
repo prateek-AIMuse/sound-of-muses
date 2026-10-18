@@ -156,3 +156,21 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .danger-form { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
 .danger-form label { font-size: 0.85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .link-btn.danger { color: var(--bad); }
+
+/* Single sign-on buttons */
+.sso { display: grid; gap: 10px; }
+.sso form { margin: 0; }
+.sso-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-weight: 600; }
+.sso-btn:hover { border-color: var(--ink); }
+.sso-note { font-size: 0.82rem; color: var(--muted); text-align: center; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* Keep the portal header on one line on small phones */
+.portal-nav a, .portal-nav .btn { white-space: nowrap; }
+@media (max-width: 420px) {
+  .portal-top-row { gap: 10px; }
+  .portal-nav { gap: 10px; font-size: 0.85rem; }
+  .portal-nav .btn-small { padding: 5px 11px; font-size: 0.82rem; }
+  .brand b { font-size: 1.12rem; }
+}

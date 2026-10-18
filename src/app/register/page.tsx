@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthForm } from "@/components/auth-form";
 import { AuthShell } from "@/components/auth-shell";
+import { SsoButtons } from "@/components/sso-buttons";
 import { registerStudent } from "@/app/auth/actions";
 
 export const metadata: Metadata = { title: "Student registration | Sound of Muses Academy" };
@@ -11,7 +12,7 @@ export default function RegisterStudent() {
     <AuthShell
       eyebrow="Student registration"
       title="Start your riyaz with us"
-      intro={<p>Use any personal email, such as Gmail, Outlook or iCloud. We&apos;ll send a link to confirm it.</p>}
+      intro={<p>Sign up in one click with Google or Microsoft (Outlook), or use any email address and a password.</p>}
       aside={
         <div className="stack-sm">
           <h2>Fees in your currency</h2>
@@ -20,6 +21,7 @@ export default function RegisterStudent() {
         </div>
       }
     >
+      <SsoButtons next="/student" verb="Sign up" />
       <AuthForm action={registerStudent} submitLabel="Create student account" footer={<p className="muted">Already registered? <Link href="/login">Log in</Link></p>}>
         <div className="field"><label htmlFor="full_name">Full name</label><input id="full_name" name="full_name" autoComplete="name" required /></div>
         <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" placeholder="name@gmail.com" required /></div>

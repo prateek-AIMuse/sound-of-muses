@@ -128,3 +128,26 @@ export async function updatePassword(_: FormState, form: FormData): Promise<Form
   if (error) return { error: "Your reset link has expired. Request a new one." };
   redirect("/dashboard");
 }
+
+/* "Continue with Google / Microsoft". Supabase sends the person to the provider and back to
+   /auth/callback; a first sign-in creates a student account (teachers are invited or apply). */
+const PROVIDERS = { google: "google", microsoft: "azure" } as const;
+
+export async function continueWithProvider(form: FormData) {
+  const which = String(form.get("provider") ?? "") as keyof typeof PROVIDERS;
+  const provider = PROVIDERS[which];
+  if (!provider || !supabaseConfigured()) redirect(`/login?error=sso${provider ? `&provider=${which}` : ""}`);
+  const next = safeNext(str(form, "next")) || "/dashboard";
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: `${await siteOrigin()}/auth/callback?next=${encodeURIComponent(next)}`,
+      /* Microsoft only shares the email address when asked for it */
+      scopes: provider === "azure" ? "openid email profile" : undefined,
+      queryParams: provider === "google" ? { prompt: "select_account" } : undefined,
+    },
+  });
+  if (error || !data.url) redirect(`/login?error=sso&provider=${which}`);
+  redirect(data.url);
+}

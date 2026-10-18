@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthForm } from "@/components/auth-form";
 import { AuthShell } from "@/components/auth-shell";
+import { SsoButtons } from "@/components/sso-buttons";
 import { logIn } from "@/app/auth/actions";
 
 export const metadata: Metadata = { title: "Log in | Sound of Muses Academy" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
-  const { next = "", error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; provider?: string }> }) {
+  const { next = "", error, provider } = await searchParams;
+  const providerName = provider === "microsoft" ? "Microsoft" : provider === "google" ? "Google" : "That";
   return (
     <AuthShell
       eyebrow="Students and teachers"
@@ -23,6 +25,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       }
     >
       {error === "link" && <p className="notice notice-error">That link has expired or was already used. Log in, or request a new reset link.</p>}
+      {error === "sso" && <p className="notice notice-error">{providerName} sign-in isn&apos;t available right now. Use your email and password, or try again later.</p>}
+      {error === "denied" && <p className="notice notice-error">Sign-in was cancelled or not allowed. Try again, or use your email and password.</p>}
+      <SsoButtons next={next} />
       <AuthForm action={logIn} submitLabel="Log in" footer={<p className="muted"><Link href="/forgot-password">Forgot your password?</Link></p>}>
         <input type="hidden" name="next" value={next} />
         <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>

@@ -59,7 +59,8 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
 ## Setup
 
 1. **Supabase.** Create a project at supabase.com. In the SQL editor run
-   `supabase/migrations/0001_accounts_and_payments.sql`, then `0002_teacher_domain.sql`.
+   `supabase/migrations/0001_accounts_and_payments.sql`, then `0002_teacher_domain.sql` and
+   `0003_sso_names.sql`.
    Under Authentication → URL Configuration, set
    the Site URL to your domain and add `https://<your-domain>/**` to the redirect URLs (covers
    `/auth/callback` for sign-up and resets, and `/auth/update-password` for teacher invitations).
@@ -67,10 +68,23 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
 2. **Razorpay.** Create API keys. Enable international payments (Account & Settings) so USD links work.
    Add a webhook to `https://<your-domain>/api/razorpay/webhook` for `payment_link.paid`,
    `payment_link.expired` and `payment_link.cancelled`, with a secret.
-3. **Cloudflare.** Create a free account at dash.cloudflare.com and open Workers & Pages once so your
+3. **Google and Microsoft sign-in (optional).** The login and student sign-up pages offer
+   "Continue with Google" and "Continue with Microsoft" (Outlook, Hotmail and Live accounts). A first
+   sign-in creates a student account; teachers are invited or apply as before. Until a provider is
+   switched on, its button shows "sign-in isn't available right now".
+   - **Google:** in Google Cloud Console create an OAuth client (type *Web application*) with the
+     redirect URI `https://<your-project>.supabase.co/auth/v1/callback`. Paste its client ID and secret
+     into Supabase → Authentication → Sign In / Providers → Google, and enable it.
+   - **Microsoft:** in Azure portal → App registrations → New registration, choose *Accounts in any
+     organizational directory and personal Microsoft accounts*, and add the same Supabase callback as a
+     Web redirect URI. Create a client secret, then in Supabase → Providers → Azure paste the
+     Application (client) ID and the secret *value*, keep the tenant URL as
+     `https://login.microsoftonline.com/common`, and enable it.
+   - Run `supabase/migrations/0003_sso_names.sql` so names from Google and Microsoft are saved.
+4. **Cloudflare.** Create a free account at dash.cloudflare.com and open Workers & Pages once so your
    `*.workers.dev` subdomain is set up. Create an API token from the **Edit Cloudflare Workers**
    template and note your Account ID.
-4. **Keys.** Copy `.env.example` to `.env.local` for `npm run dev`, or `.dev.vars.example` to `.dev.vars`
+5. **Keys.** Copy `.env.example` to `.env.local` for `npm run dev`, or `.dev.vars.example` to `.dev.vars`
    for `npm run preview`. For production:
    - GitHub → Settings → Secrets and variables → Actions: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
      `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`
@@ -80,7 +94,7 @@ currency, and sends them to it. The result is recorded twice: when Razorpay send
      and `ADMIN_EMAILS` (the admins' emails, comma-separated). Add them as **Secret** (encrypted).
      `wrangler.jsonc` sets `keep_vars` so plain-text variables added in the dashboard also survive deploys.
      The Worker exists after the first deploy; or set them earlier with `npx wrangler secret put NAME`.
-5. **Domain (optional).** In the Worker's Settings → Domains & Routes, add a custom domain such as
+6. **Domain (optional).** In the Worker's Settings → Domains & Routes, add a custom domain such as
    `soundofmusesacademy.com` (the domain must be on Cloudflare DNS). Update `NEXT_PUBLIC_SITE_URL`
    and the Supabase redirect URLs to match.
 
