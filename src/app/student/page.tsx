@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { detectRegion } from "@/lib/region";
-import { PROGRAMS, REGION_LABEL, formatPrice, programById } from "@/lib/pricing";
+import { CLASSES_PER_PAYMENT, PROGRAMS, REGION_LABEL, formatPrice, programById } from "@/lib/pricing";
 import { PortalHeader } from "@/components/portal-header";
 import { startPayment } from "./actions";
 
@@ -33,7 +33,11 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const { data } = await supabase.from("payments").select("id, program, currency, amount, status, created_at, paid_at, short_url")
     .order("created_at", { ascending: false }).limit(20);
   const payments = (data ?? []) as PaymentRow[];
-  const paidPrograms = new Set(payments.filter((p) => p.status === "paid").map((p) => p.program));
+  /* Fees are paid in blocks of 4 classes, so students pay again for each new block.
+     Count every paid block (not just the recent payments listed below). */
+  const { data: paidRows } = await supabase.from("payments").select("program").eq("status", "paid");
+  const paidBlocks = new Map<string, number>();
+  (paidRows ?? []).forEach((r: { program: string }) => paidBlocks.set(r.program, (paidBlocks.get(r.program) ?? 0) + 1));
   const firstName = profile.full_name?.split(" ")[0] ?? "there";
 
   return (
@@ -66,25 +70,24 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <div className="program-grid">
             {PROGRAMS.map((p) => {
               const price = p.price[region];
-              const paid = paidPrograms.has(p.id);
+              const blocks = paidBlocks.get(p.id) ?? 0;
               return (
                 <article key={p.id} className="program-card">
                   <p className="tag">{p.level}</p>
                   <h3>{p.name}</h3>
                   <p className="price">{formatPrice(price.amount, price.currency)} <span>{p.billing}</span></p>
-                  {paid ? (
-                    <p className="status-pill status-paid">Paid</p>
-                  ) : (
-                    <form action={startPayment}>
-                      <input type="hidden" name="program" value={p.id} />
-                      <button className="btn btn-block" type="submit">Pay {formatPrice(price.amount, price.currency)}</button>
-                    </form>
-                  )}
+                  {blocks > 0 && <p className="status-pill status-paid">{blocks * CLASSES_PER_PAYMENT} classes paid</p>}
+                  <form action={startPayment}>
+                    <input type="hidden" name="program" value={p.id} />
+                    <button className={`btn btn-block${blocks > 0 ? " btn-ghost" : ""}`} type="submit">
+                      {blocks > 0 ? `Pay for the next ${CLASSES_PER_PAYMENT} classes` : `Pay ${formatPrice(price.amount, price.currency)}`}
+                    </button>
+                  </form>
                 </article>
               );
             })}
           </div>
-          <p className="muted">Payments are processed securely by Razorpay. You&apos;ll get a receipt by email.</p>
+          <p className="muted">Each payment covers {CLASSES_PER_PAYMENT} classes. Payments are processed securely by Razorpay, which emails you a receipt.</p>
         </section>
 
         <section className="stack">

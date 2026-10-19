@@ -3,6 +3,7 @@ import type { Region } from "@/lib/region";
 /* Programme fees by pricing region. Amounts are whole rupees / whole dollars.
    Every programme is billed per block of 4 classes: ₹5,000 in India, US$100 everywhere else. */
 export const PRICES_CONFIRMED = true;
+export const CLASSES_PER_PAYMENT = 4;
 
 const PER_4_CLASSES: Program["price"] = { IN: { currency: "INR", amount: 5000 }, INTL: { currency: "USD", amount: 100 } };
 
