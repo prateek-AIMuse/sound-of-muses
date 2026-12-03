@@ -25,9 +25,3 @@ export function createAdminClient() {
   if (!env.supabaseServiceKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set");
   return createSupabaseClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 }
-
-/* Sends sign-in emails without storing anything in this browser's cookies, so an admin sending an
-   invitation doesn't affect their own session. Links in the email work on any device. */
-export function createMailerClient() {
-  return createSupabaseClient(env.supabaseUrl, env.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, flowType: "implicit" } });
-}

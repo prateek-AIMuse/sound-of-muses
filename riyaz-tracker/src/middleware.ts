@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-/* Keeps the Supabase session fresh and sends signed-out visitors to the sign-in page.
+/* Keeps the Supabase session fresh and sends signed-out visitors to the landing page to sign in.
    Who may see what is decided on each page and, underneath, by row-level security. */
 export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -21,11 +21,11 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
     const login = request.nextUrl.clone();
-    login.pathname = "/login";
+    login.pathname = "/";
     login.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}`;
     return NextResponse.redirect(login);
   }
   return response;
 }
 
-export const config = { matcher: ["/student/:path*", "/admin/:path*"] };
+export const config = { matcher: ["/student/:path*", "/admin/:path*", "/account"] };

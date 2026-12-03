@@ -24,8 +24,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   if (kind === "roster") {
     const all = await fetchAll<Student>((a, b) => db.from("students").select("*").order("full_name").order("code").range(a, b));
-    return send("riyaz-roster.csv", toCsv(["Student ID", "Name", "Email", "Status", "Counts from", "Signed in"],
-      all.map((s) => [s.code, s.full_name, s.email, status(s), s.enrolled_on, s.user_id ? "Yes" : "No"])));
+    return send("riyaz-roster.csv", toCsv(["Student ID", "Name", "Email", "Phone", "Username", "Status", "Counts from"],
+      all.map((s) => [s.code, s.full_name, s.email, s.phone ?? "", s.username ?? "", status(s), s.enrolled_on])));
   }
 
   if (kind === "summary") {

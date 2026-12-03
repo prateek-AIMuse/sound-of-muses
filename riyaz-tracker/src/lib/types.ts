@@ -9,7 +9,8 @@ export type Student = {
   enrolled_on: string;
   archived_at: string | null;
   is_demo: boolean;
-  invited_at: string | null;
+  username: string | null;    // set once the student has a login
+  phone: string | null;
   created_at: string;
 };
 

@@ -3,7 +3,7 @@
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID      – the same ones the academy site uses
 # The tracker's public Supabase URL and anon key are in riyaz-tracker/.env.production.
-# Server secrets (SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAILS) are set on the Worker in Cloudflare.
+# The server secret SUPABASE_SERVICE_ROLE_KEY is set on the Worker in Cloudflare.
 
 name: Riyaz Tracker – build and deploy
 

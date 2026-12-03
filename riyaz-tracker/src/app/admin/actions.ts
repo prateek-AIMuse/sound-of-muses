@@ -5,12 +5,12 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { parseRosterCsv } from "@/lib/csv";
 import { DEMO_STUDENTS, demoSessions } from "@/lib/demo";
-import { createAdminClient, createClient, createMailerClient } from "@/lib/supabase/server";
+import { emailOk, normName, normUsername, passwordProblem, phoneProblem, usernameProblem } from "@/lib/accounts";
+import { createLogin, deleteLogin, updateLogin } from "@/lib/logins";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type { Student } from "@/lib/types";
 import { addDays, isIsoDate, todayIst, weekStart } from "@/lib/week";
-import { siteOrigin } from "../login/actions";
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 function done(to: string, msg: string, kind: "ok" | "error" = "ok"): never {
   revalidatePath("/admin", "layout");
@@ -19,28 +19,18 @@ function done(to: string, msg: string, kind: "ok" | "error" = "ok"): never {
 }
 const ROSTER = "/admin/students";
 
-/* Emails a sign-in link and code to a rostered student */
-async function sendInvite(s: Pick<Student, "id" | "email">): Promise<string | null> {
-  if (s.email.endsWith(".invalid")) return "demo students can't be emailed";
-  const { error } = await createMailerClient().auth.signInWithOtp({ email: s.email, options: { shouldCreateUser: true, emailRedirectTo: `${await siteOrigin()}/auth/confirm` } });
-  if (error) return error.message;
-  await createAdminClient().from("students").update({ invited_at: new Date().toISOString() }).eq("id", s.id);
-  return null;
-}
-
 export async function addStudent(form: FormData) {
   await requireAdmin();
   const full_name = str(form, "full_name").replace(/\s+/g, " "), email = str(form, "email").toLowerCase();
   const enrolled = str(form, "enrolled_on");
   if (!full_name) done(ROSTER, "Enter the student's name.", "error");
-  if (!EMAIL.test(email)) done(ROSTER, "Enter a valid email address.", "error");
+  if (!emailOk(email)) done(ROSTER, "Enter a valid email address.", "error");
   const db = await createClient();
   const { data, error } = await db.from("students").insert({ full_name, email, ...(isIsoDate(enrolled) ? { enrolled_on: enrolled } : {}) }).select().single();
   if (error) done(ROSTER, `Couldn't add the student: ${error.message}`, "error");
   const sameName = await db.from("students").select("id", { count: "exact", head: true }).eq("full_name", full_name).is("archived_at", null);
   let msg = `Added ${full_name} (${data.code}).`;
   if ((sameName.count ?? 0) > 1) msg += ` Another student is also called ${full_name}; their ids keep them separate.`;
-  if (form.get("invite")) { const e = await sendInvite(data); msg += e ? ` The invitation wasn't sent: ${e}.` : ` Invitation emailed to ${email}.`; }
   done(ROSTER, msg);
 }
 
@@ -73,47 +63,46 @@ export async function importRoster(form: FormData) {
   let msg = `Imported ${added.length} student${added.length === 1 ? "" : "s"}.`;
   if (rows.length - fresh.length) msg += ` Skipped ${rows.length - fresh.length} already on the roster.`;
   if (errors.length) msg += ` ${errors.length} row${errors.length === 1 ? "" : "s"} couldn't be read: ${errors.slice(0, 3).join(" ")}${errors.length > 3 ? " …" : ""}`;
-  if (form.get("invite") && added.length) msg += " " + (await inviteMany(added));
   done(ROSTER, msg, added.length ? "ok" : "error");
 }
 
-async function inviteMany(list: Pick<Student, "id" | "email">[]): Promise<string> {
-  let sent = 0;
-  const emails = new Set<string>();
-  for (const s of list) {
-    if (emails.has(s.email)) { await createAdminClient().from("students").update({ invited_at: new Date().toISOString() }).eq("id", s.id); continue; }
-    const e = await sendInvite(s);
-    if (e) return `Sent ${sent} invitation${sent === 1 ? "" : "s"}, then stopped: ${e}. Supabase's built-in email is limited to a few per hour; set up custom SMTP for the full roster.`;
-    emails.add(s.email); sent++;
-  }
-  return `Sent ${sent} invitation${sent === 1 ? "" : "s"}.`;
-}
-
-export async function inviteStudent(form: FormData) {
-  await requireAdmin();
-  const { data } = await (await createClient()).from("students").select("*").eq("id", str(form, "id")).single();
-  if (!data) done(ROSTER, "That student wasn't found.", "error");
-  const e = await sendInvite(data as Student);
-  done(ROSTER, e ? `Couldn't send the invitation: ${e}` : `Invitation emailed to ${data.email}.`, e ? "error" : "ok");
-}
-
-export async function inviteAllPending() {
-  await requireAdmin();
-  const { data } = await (await createClient()).from("students").select("id, email").is("archived_at", null).is("user_id", null).is("invited_at", null).eq("is_demo", false);
-  if (!data?.length) done(ROSTER, "Everyone on the roster has been invited or has signed in.");
-  done(ROSTER, await inviteMany(data));
-}
-
-/* Name and email corrections. A new email unlinks the old login; the student signs in with the new one. */
+/* Name, email and phone corrections. The login (username and password) is managed separately. */
 export async function updateStudent(form: FormData) {
   await requireAdmin();
-  const id = str(form, "id"), full_name = str(form, "full_name").replace(/\s+/g, " "), email = str(form, "email").toLowerCase();
-  if (!full_name || !EMAIL.test(email)) done(ROSTER, "Enter a name and a valid email.", "error");
-  const db = await createClient();
-  const { data: before } = await db.from("students").select("email").eq("id", id).single();
-  if (!before) done(ROSTER, "That student wasn't found.", "error");
-  const { error } = await db.from("students").update({ full_name, email, ...(before.email !== email ? { user_id: null, invited_at: null } : {}) }).eq("id", id);
+  const id = str(form, "id"), full_name = normName(form.get("full_name")), email = str(form, "email").toLowerCase(), phone = normName(form.get("phone"));
+  if (!full_name || !emailOk(email)) done(ROSTER, "Enter a name and a valid email.", "error");
+  const bad = phoneProblem(phone);
+  if (bad) done(ROSTER, bad, "error");
+  const { error } = await (await createClient()).from("students").update({ full_name, email, phone: phone || null }).eq("id", id);
   done(ROSTER, error ? `Couldn't save: ${error.message}` : `Saved ${full_name}.`, error ? "error" : "ok");
+}
+
+/* Creates a student's login, or changes its username or password. A password set here is temporary:
+   the student chooses their own the next time they sign in. This is also how forgotten passwords are reset. */
+export async function saveStudentLogin(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id"), username = normUsername(form.get("username")), password = String(form.get("password") ?? "");
+  const bad = usernameProblem(username) ?? (password ? passwordProblem(password) : null);
+  if (bad) done(ROSTER, bad, "error");
+  const svc = createAdminClient();
+  const { data: s } = await svc.from("students").select("id, full_name, user_id, username, is_demo").eq("id", id).single();
+  if (!s) done(ROSTER, "That student wasn't found.", "error");
+  if (s.is_demo) done(ROSTER, "Demo students can't sign in.", "error");
+
+  if (s.user_id) {
+    if (username === s.username && !password) done(ROSTER, "Nothing to change: enter a new username or a new password.", "error");
+    const e = await updateLogin(s.user_id, { username, ...(password ? { password, mustChange: true } : {}) });
+    if (e) done(ROSTER, `Couldn't update the login: ${e}`, "error");
+    await svc.from("students").update({ username }).eq("user_id", s.user_id);
+    const parts = [username !== s.username ? `username is now ${username}` : "", password ? "a temporary password is set; they'll choose their own when they next sign in" : ""].filter(Boolean);
+    done(ROSTER, `${s.full_name}: ${parts.join(", and ")}.`);
+  }
+  if (!password) done(ROSTER, "Set a temporary password to create the login.", "error");
+  const login = await createLogin(username, password, true);
+  if (login.error !== undefined) done(ROSTER, `Couldn't create the login: ${login.error}`, "error");
+  const { error } = await svc.from("students").update({ user_id: login.userId, username }).eq("id", id);
+  if (error) { await deleteLogin(login.userId!); done(ROSTER, `Couldn't create the login: ${error.message}`, "error"); }
+  done(ROSTER, `Login created for ${s.full_name}: username ${username}. Give them the temporary password; they'll choose their own when they first sign in.`);
 }
 
 /* Archiving keeps all practice history; archived students stop appearing in weeks after they left */
@@ -164,4 +153,46 @@ export async function removeTarget(form: FormData) {
   await requireAdmin();
   const { error } = await (await createClient()).from("star_targets").delete().eq("week_start", str(form, "week_start"));
   done("/admin/settings", error ? `Couldn't remove: ${error.message}` : "Scheduled change removed.", error ? "error" : "ok");
+}
+
+/* ---------- Teachers ---------- */
+const TEACHERS = "/admin/teachers";
+
+export async function addTeacher(form: FormData) {
+  await requireAdmin();
+  const full_name = normName(form.get("full_name")), username = normUsername(form.get("username"));
+  const email = str(form, "email").toLowerCase(), password = String(form.get("password") ?? "");
+  if (!full_name) done(TEACHERS, "Enter the teacher's name.", "error");
+  if (email && !emailOk(email)) done(TEACHERS, "Enter a valid email, or leave it blank.", "error");
+  const bad = usernameProblem(username) ?? passwordProblem(password);
+  if (bad) done(TEACHERS, bad, "error");
+  const login = await createLogin(username, password, true);
+  if (login.error !== undefined) done(TEACHERS, `Couldn't add the teacher: ${login.error}`, "error");
+  const { error } = await createAdminClient().from("admins").insert({ user_id: login.userId, username, full_name, email: email || null });
+  if (error) { await deleteLogin(login.userId!); done(TEACHERS, `Couldn't add the teacher: ${error.message}`, "error"); }
+  done(TEACHERS, `${full_name} can now sign in as a teacher with username ${username} and the temporary password you chose. They'll pick their own password at first sign-in.`);
+}
+
+export async function resetTeacherPassword(form: FormData) {
+  await requireAdmin();
+  const userId = str(form, "user_id"), password = String(form.get("password") ?? "");
+  const bad = passwordProblem(password);
+  if (bad) done(TEACHERS, bad, "error");
+  const { data: t } = await createAdminClient().from("admins").select("full_name, username").eq("user_id", userId).single();
+  if (!t?.username) done(TEACHERS, "That teacher wasn't found.", "error");
+  const e = await updateLogin(userId, { username: t.username, password, mustChange: true });
+  done(TEACHERS, e ? `Couldn't reset the password: ${e}` : `Temporary password set for ${t.full_name}. They'll choose their own when they next sign in.`, e ? "error" : "ok");
+}
+
+export async function removeTeacher(form: FormData) {
+  const me = await requireAdmin();
+  const userId = str(form, "user_id");
+  if (userId === me.userId) done(TEACHERS, "You can't remove yourself. Ask another teacher to do it.", "error");
+  const svc = createAdminClient();
+  const { data: t } = await svc.from("admins").select("full_name").eq("user_id", userId).single();
+  if (!t) done(TEACHERS, "That teacher wasn't found.", "error");
+  await svc.from("admins").delete().eq("user_id", userId);
+  const { count } = await svc.from("students").select("id", { count: "exact", head: true }).eq("user_id", userId);
+  if (!count) await deleteLogin(userId);
+  done(TEACHERS, `${t.full_name} is no longer a teacher${count ? "; their student login still works" : " and their login was removed"}.`);
 }

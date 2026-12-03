@@ -1,9 +1,8 @@
 /* End-to-end checks in a real browser against a local Supabase and the built site.
      npx supabase start && npx supabase db reset      (in riyaz-tracker/)
-     npm run build && npx next start -p 3000          (with .env.local pointing at the local Supabase,
-                                                        ADMIN_EMAILS=admin@example.com)
+     npm run build && npx next start -p 3000          (with .env.local pointing at the local Supabase)
      npm run test:e2e
-   Sign-in codes are read from the local Supabase mail catcher (Mailpit). */
+   Everyone signs in with a username and password; no emails are involved. */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,14 +12,13 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const SITE = process.env.E2E_SITE ?? "http://localhost:3000";
-const MAIL = process.env.E2E_MAILPIT ?? "http://127.0.0.1:54324";
 const SUPA = "http://127.0.0.1:54321";
 const SERVICE = process.env.SUPABASE_TEST_SERVICE_KEY ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
 const SHOTS = process.env.E2E_SHOTS ?? "test-results/e2e";
 mkdirSync(SHOTS, { recursive: true });
 const svc = createClient(SUPA, SERVICE, { auth: { persistSession: false } });
 const run = Date.now().toString(36);
-const ADMIN = "admin@example.com";
+const TEACHER = `teacher${run}`, TEMP = "temporary-pass-1", PASS = "my-own-pass-1";
 const PRIYA = `priya-${run}@example.com`, FAMILY = `family-${run}@example.com`, AARAV2 = `aarav-${run}@example.com`;
 const MIN = 60_000;
 const ist = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
@@ -31,29 +29,28 @@ const TODAY = ist(), MON = monday(TODAY);
 let step = 0;
 const ok = (msg) => console.log(`  ✓ ${++step}. ${msg}`);
 
-async function latestCode(email, after) {
-  for (let i = 0; i < 40; i++) {
-    const r = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`).then((x) => x.json());
-    const m = (r.messages ?? []).find((x) => new Date(x.Created).getTime() >= after);
-    if (m) {
-      const full = await fetch(`${MAIL}/api/v1/message/${m.ID}`).then((x) => x.json());
-      const code = (full.HTML ?? "").match(/>\s*(\d{6})\s*</)?.[1];
-      if (code) return code;
-    }
-    await new Promise((res) => setTimeout(res, 250));
-  }
-  throw new Error(`No sign-in email for ${email}`);
+/* Signs in on the landing page. A temporary password leads to the "choose your own password" page. */
+async function signIn(page, username, password, as = "student") {
+  await page.goto(`${SITE}/`);
+  await page.fill(`#${as}-username`, username);
+  await page.fill(`#${as}-password`, password);
+  await page.click(`#${as} button[type=submit]`);
+  await page.waitForURL(/\/(admin|student|account)|error=/);
 }
-
-async function signIn(page, email) {
-  const t = Date.now() - 1000;
-  await page.goto(`${SITE}/login`);
-  await page.fill("#email", email);
-  await page.click("button[type=submit]");
-  await page.waitForURL(/sent=1/);
-  await page.fill("#code", await latestCode(email, t));
-  await page.click("button:has-text('Sign in')");
+async function chooseOwnPassword(page) {
+  await page.waitForURL(/\/account\?first=1/);
+  await page.fill("#password", PASS);
+  await page.fill("#confirm", PASS);
+  await page.click("button:has-text('Save password')");
+  await page.waitForURL(/saved=1/);
+  await page.click("a:has-text('Continue')");
   await page.waitForURL(/\/(admin|student)/);
+}
+async function signUp(page, f) {
+  await page.goto(`${SITE}/signup`);
+  for (const [k, v] of Object.entries({ first_name: f.first, last_name: f.last, email: f.email, phone: f.phone ?? "", username: f.username, password: f.password ?? PASS, confirm: f.confirm ?? f.password ?? PASS })) await page.fill(`#${k}`, v);
+  await page.click("button:has-text('Create account')");
+  await page.waitForURL(/\/student|error=/);
 }
 
 async function sessionsFor(studentId) {
@@ -66,9 +63,18 @@ try {
   /* ---------- Admin: roster ---------- */
   console.log("Admin");
   const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await signIn(admin, ADMIN);
+  // The first teacher is created on the server (scripts/add-teacher.mjs does the same)
+  const { data: tUser } = await svc.auth.admin.createUser({ email: `${TEACHER}@users.riyaztracker.com`, password: TEMP, email_confirm: true, user_metadata: { username: TEACHER, must_change_password: true } });
+  await svc.from("admins").insert({ user_id: tUser.user.id, username: TEACHER, full_name: "Test Teacher" });
+  await admin.goto(`${SITE}/`);
+  assert.ok(await admin.locator("#student-username").count() && await admin.locator("#teacher-username").count() && await admin.locator("a:has-text('Create a student account')").count());
+  await admin.screenshot({ path: `${SHOTS}/00-landing.png`, fullPage: true });
+  await signIn(admin, TEACHER, "wrong-password", "teacher");
+  assert.match(await admin.textContent("#teacher .notice-error"), /don't match/);
+  await signIn(admin, TEACHER, TEMP, "teacher");
+  await chooseOwnPassword(admin);
   assert.match(admin.url(), /\/admin$/);
-  ok("admin signs in with an emailed code and lands on the dashboard");
+  ok("landing page offers student and teacher sign-in; a teacher signs in, is made to replace the temporary password, and lands on the dashboard");
 
   await admin.goto(`${SITE}/admin/students`);
   if (await admin.locator("button:has-text('Remove all demo data')").count()) { await admin.click("button:has-text('Remove all demo data')"); await admin.waitForSelector("text=Demo students and their practice were removed"); }
@@ -127,7 +133,16 @@ try {
   });
   const page = await ctx.newPage();
   await page.clock.install({ time: Date.now() });
-  await signIn(page, PRIYA);
+  // The teacher creates Priya's login with a temporary password
+  await admin.goto(`${SITE}/admin/students?q=${encodeURIComponent(priya.code)}`);
+  await admin.click("details.manage summary");
+  await admin.fill(`#u-${priya.id}`, `priya${run}`);
+  await admin.fill(`#pw-${priya.id}`, TEMP);
+  await admin.click(`form:has(#u-${priya.id}) button:has-text('Create login')`);
+  await admin.waitForURL(/ok=/);
+  assert.match(await admin.textContent(".notice-ok"), /Login created/);
+  await signIn(page, `priya${run}`, TEMP);
+  await chooseOwnPassword(page);
   assert.match(page.url(), /\/student$/);
   assert.match(await page.textContent("h1"), /Priya Menon-Rao/);
   assert.match(await page.textContent("[data-testid=week-card]"), /0 of 3 days|0 of 3/);
@@ -323,14 +338,41 @@ try {
   assert.ok(!html.includes("(demo)") && !html.includes("Aarav"), "no other students in the student's pages");
   ok("a student can't open another student's entry, the admin pages or the exports");
 
-  // Siblings on one login see and switch between their own records only
+  // A student account can't use the teacher sign-in
+  const probe = await (await browser.newContext()).newPage();
+  await signIn(probe, `priya${run}`, PASS, "teacher");
+  assert.match(await probe.textContent("#teacher .notice-error"), /student account/);
+  ok("the teacher sign-in turns away student accounts");
+
+  // Siblings sharing a parent's email sign up separately; each account joins their own roster entry
   const fam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await signIn(fam, FAMILY);
-  assert.equal(await fam.locator(".student-switch button").count(), 2);
-  await fam.click(`.student-switch button:has-text('${family[1].code}')`);
-  await fam.waitForSelector(`.student-switch button[aria-pressed=true][value="${family[1].id}"]`);
-  assert.match(await fam.textContent("h1"), /Anaya Gupta/);
-  ok("siblings sharing a parent's email each keep their own record and can switch");
+  await signUp(fam, { first: "Aarav", last: "Gupta", email: FAMILY, phone: "+91 98765 43210", username: `aarav${run}` });
+  assert.match(fam.url(), /\/student\?welcome=1/);
+  assert.match(await fam.textContent("h1"), /Aarav Gupta/);
+  await fam.screenshot({ path: `${SHOTS}/02b-signed-up.png`, fullPage: true });
+  const sib = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signUp(sib, { first: "Anaya", last: "Gupta", email: FAMILY, username: `anaya${run}` });
+  assert.match(await sib.textContent("h1"), /Anaya Gupta/);
+  const { data: linked } = await svc.from("students").select("id, username, phone, user_id").in("id", family.map((f) => f.id)).order("code");
+  assert.deepEqual(linked.map((l) => l.username).sort(), [`aarav${run}`, `anaya${run}`].sort());
+  assert.ok(linked.every((l) => l.user_id) && linked[0].user_id !== linked[1].user_id);
+  assert.equal(linked.find((l) => l.username === `aarav${run}`).phone, "+91 98765 43210");
+  ok("siblings sharing an email each sign up with their own username and join their own roster entry, with phone saved");
+
+  // Sign-up checks, and a new student who wasn't on the roster
+  const fresh = await (await browser.newContext()).newPage();
+  await signUp(fresh, { first: "Copy", last: "Cat", email: `copy-${run}@example.com`, username: `aarav${run}` });
+  assert.match(fresh.url(), /error=/);
+  assert.match(await fresh.textContent(".notice-error"), /username is taken/);
+  assert.equal(await fresh.inputValue("#first_name"), "Copy", "the form keeps what was typed");
+  await signUp(fresh, { first: "Mismatch", last: "Pw", email: `mm-${run}@example.com`, username: `mm${run}`, password: "one-password", confirm: "one-passworX" });
+  assert.match(await fresh.textContent(".notice-error"), /don't match/);
+  await signUp(fresh, { first: "Meera", last: `New${run}`, email: `meera-${run}@example.com`, username: `meera${run}` });
+  assert.match(fresh.url(), /\/student/);
+  const { data: meera } = await svc.from("students").select("code, archived_at").eq("username", `meera${run}`).single();
+  assert.ok(meera.code && !meera.archived_at);
+  assert.equal((await fresh.goto(`${SITE}/student/log/${other.data.id}`)).status(), 404);
+  ok(`sign-up refuses a taken username; a student who wasn't on the roster gets a new entry (${meera.code}) and still sees only their own records`);
 
   /* ---------- Admin: reports ---------- */
   console.log("Admin reports");
@@ -394,6 +436,29 @@ try {
 
   await page.goto(`${SITE}/student/practice`);
   await page.screenshot({ path: `${SHOTS}/10-practice-start.png`, fullPage: true });
+
+  // Teachers add teachers; a forgotten student password is reset by a teacher
+  await admin.goto(`${SITE}/admin/teachers`);
+  await admin.fill("#t-name", "Second Teacher");
+  await admin.fill("#t-username", `second${run}`);
+  await admin.fill("#t-password", TEMP);
+  await admin.click("button:has-text('Add teacher')");
+  await admin.waitForURL(/ok=/);
+  assert.equal(await admin.locator("[data-testid=teachers-table] tbody tr", { hasText: `second${run}` }).count(), 1);
+  await admin.screenshot({ path: `${SHOTS}/11-teachers.png`, fullPage: true });
+  const t2 = await (await browser.newContext()).newPage();
+  await signIn(t2, `second${run}`, TEMP, "teacher");
+  await chooseOwnPassword(t2);
+  assert.match(t2.url(), /\/admin$/);
+  await admin.goto(`${SITE}/admin/students?q=${encodeURIComponent(priya.code)}`);
+  await admin.click("details.manage summary");
+  await admin.fill(`#pw-${priya.id}`, "reset-by-teacher");
+  await admin.click(`form:has(#u-${priya.id}) button:has-text('Save login')`);
+  await admin.waitForURL(/ok=/);
+  const again2 = await (await browser.newContext()).newPage();
+  await signIn(again2, `priya${run}`, "reset-by-teacher");
+  await again2.waitForURL(/\/account\?first=1/);
+  ok("a teacher adds another teacher (who must choose their own password) and resets a student's forgotten password");
   console.log(`\nAll ${step} checks passed.`);
 } finally {
   await browser.close();

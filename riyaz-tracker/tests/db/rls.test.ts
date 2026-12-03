@@ -158,3 +158,28 @@ test("admins read everything and set targets only for future weeks", async () =>
   assert.equal(count, 1, String(e3));
   await svc.from("star_targets").delete().eq("week_start", future);
 });
+
+test("nobody can create a login through the public API: only the server can", async () => {
+  const anon = createClient(URL, ANON, opts);
+  const { data, error } = await anon.auth.signUp({ email: `intruder-${run}@users.riyaztracker.com`, password: "intruder-pass-1" });
+  assert.ok(error, "public sign-up must be refused");
+  assert.equal(data.user, null);
+});
+
+test("a student can't make themselves a teacher or change their own login details", async () => {
+  const { error } = await asha.db.from("admins").insert({ user_id: asha.uid, username: `asha${run}`, full_name: "Asha" });
+  assert.ok(error);
+  await asha.db.from("students").update({ username: "hijack", user_id: ravi.uid }).eq("id", ashaStu.id);
+  const { data } = await svc.from("students").select("username, user_id").eq("id", ashaStu.id).single();
+  assert.equal(data!.user_id, asha.uid);
+  assert.notEqual(data!.username, "hijack");
+});
+
+test("usernames are unique and well formed", async () => {
+  const u = `user.${run}`;
+  await svc.from("students").update({ username: u }).eq("id", raviStu.id);
+  const dup = await svc.from("students").update({ username: u }).eq("id", ashaStu.id);
+  assert.ok(dup.error, "duplicate username refused");
+  const bad = await svc.from("students").update({ username: "Not Valid" }).eq("id", ashaStu.id);
+  assert.ok(bad.error, "badly formed username refused");
+});

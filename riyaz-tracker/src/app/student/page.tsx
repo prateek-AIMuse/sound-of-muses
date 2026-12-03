@@ -13,9 +13,9 @@ import { switchStudent } from "./actions";
 
 export const metadata: Metadata = { title: "My riyaz | Riyaz Tracker" };
 
-export default async function StudentHome({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+export default async function StudentHome({ searchParams }: { searchParams: Promise<{ saved?: string; welcome?: string }> }) {
   const { viewer, student } = await requireStudent("/student");
-  const { saved } = await searchParams;
+  const { saved, welcome } = await searchParams;
   const db = await createClient();
   const today = todayIst();
   const monday = weekStart(today);
@@ -44,6 +44,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         )}
       </section>
 
+      {welcome && <p className="notice notice-ok" role="status">Welcome to the Riyaz Tracker! Your account is ready. Tap <b>Start Riyaz</b> when you sit down to practise.</p>}
       {saved && <p className="notice notice-ok" role="status">Practice saved. {week.stars ? `You have ${week.stars} of 3 stars this week.` : ""}</p>}
 
       <div className="hero-actions">

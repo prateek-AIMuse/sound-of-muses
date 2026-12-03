@@ -280,4 +280,15 @@ details.manage[open] { background: var(--cream); border-radius: 10px; padding: 0
 /* On the cream sign-in pages the brand uses ink colours, not the topbar's white */
 .auth .brand, .auth .brand:hover { color: var(--indigo); }
 .auth .brand small { color: var(--muted); }
+.auth-card-wide { max-width: 560px; }
+.rule { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+
+/* ---------- Landing ---------- */
+.landing-inner { width: 100%; max-width: 880px; display: grid; gap: 24px; }
+.landing .auth-logo h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); }
+.landing .auth-logo p { max-width: 34em; }
+.landing-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.landing-new { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.92rem; color: var(--muted); }
+#teacher { border-top: 4px solid var(--indigo); }
+#student { border-top: 4px solid var(--gold); }
 .code-input { font-size: 1.6rem; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }

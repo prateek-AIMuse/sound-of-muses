@@ -1,46 +1,52 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { adminEmails, supabaseConfigured } from "@/lib/env";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { LOGIN_DOMAIN } from "@/lib/accounts";
+import { supabaseConfigured } from "@/lib/env";
+import { createClient } from "@/lib/supabase/server";
 import type { Student } from "@/lib/types";
 
 export const ACTIVE_STUDENT_COOKIE = "riyaz-student";
 
 export type Viewer = {
   userId: string;
-  email: string;
-  isAdmin: boolean;
-  students: Student[];   // roster entries linked to this login (siblings may share a parent's email)
+  username: string;
+  name: string;
+  isAdmin: boolean;            // a teacher: a row in public.admins
+  mustChangePassword: boolean; // signed in with a temporary password a teacher set
+  students: Student[];         // roster entries linked to this login
 };
 
-/* Who is signed in. On the way, links roster entries with this email to the login and keeps the admins
-   table in step with ADMIN_EMAILS, so row-level security knows who is who. */
+/* Who is signed in, and whether they are a teacher, a student, or both */
 export async function getViewer(): Promise<Viewer | null> {
   await connection();
   if (!supabaseConfigured()) return null;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user?.email) return null;
-  const email = user.email.toLowerCase();
-  const wantsAdmin = adminEmails().includes(email);
+  if (!user) return null;
+  const meta = (user.user_metadata ?? {}) as { username?: string; must_change_password?: boolean };
+  const username = meta.username ?? (user.email ?? "").replace(`@${LOGIN_DOMAIN}`, "");
 
-  try {
-    const svc = createAdminClient();
-    await svc.from("students").update({ user_id: user.id }).eq("email", email).is("user_id", null);
-    if (wantsAdmin) await svc.from("admins").upsert({ user_id: user.id, email });
-    else await svc.from("admins").delete().eq("user_id", user.id);
-  } catch {
-    /* Service key missing: nothing can be linked yet */
-  }
+  const [{ data: admin }, { data: students }] = await Promise.all([
+    supabase.from("admins").select("full_name").eq("user_id", user.id).maybeSingle(),
+    supabase.from("students").select("*").eq("user_id", user.id).order("archived_at", { nullsFirst: true }).order("full_name"),
+  ]);
+  const list = (students ?? []) as Student[];
+  return {
+    userId: user.id, username, isAdmin: !!admin, mustChangePassword: !!meta.must_change_password, students: list,
+    name: admin?.full_name || list[0]?.full_name || username,
+  };
+}
 
-  const { data } = await supabase.from("students").select("*").eq("user_id", user.id).order("archived_at", { nullsFirst: true }).order("full_name");
-  return { userId: user.id, email, isAdmin: wantsAdmin, students: (data ?? []) as Student[] };
+/* Someone signed in with a temporary password chooses their own before going anywhere else */
+function needsNewPassword(v: Viewer) {
+  if (v.mustChangePassword) redirect("/account?first=1");
 }
 
 export async function requireAdmin(path = "/admin"): Promise<Viewer> {
   const v = await getViewer();
-  if (!v) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!v) redirect(`/?next=${encodeURIComponent(path)}`);
+  needsNewPassword(v);
   if (!v.isAdmin) redirect("/student");
   return v;
 }
@@ -48,7 +54,8 @@ export async function requireAdmin(path = "/admin"): Promise<Viewer> {
 /* The student whose practice is on screen. With several students on one login, the last one picked. */
 export async function requireStudent(path = "/student"): Promise<{ viewer: Viewer; student: Student }> {
   const v = await getViewer();
-  if (!v) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!v) redirect(`/?next=${encodeURIComponent(path)}`);
+  needsNewPassword(v);
   const active = v.students.filter((s) => !s.archived_at);
   if (!active.length) redirect(v.isAdmin ? "/admin" : "/no-access");
   const picked = (await cookies()).get(ACTIVE_STUDENT_COOKIE)?.value;

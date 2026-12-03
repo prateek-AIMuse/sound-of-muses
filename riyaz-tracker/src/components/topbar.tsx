@@ -13,6 +13,7 @@ export function Topbar({ links, home }: { links: { href: string; label: string }
         <Brand href={home} />
         <nav className="nav" aria-label="Main">
           {links.map((l) => <Link key={l.href} href={l.href} aria-current={current === l.href ? "page" : undefined}>{l.label}</Link>)}
+          <Link href="/account" aria-current={path === "/account" ? "page" : undefined}>Account</Link>
           <form action="/auth/signout" method="post"><button type="submit">Sign out</button></form>
         </nav>
       </div>
