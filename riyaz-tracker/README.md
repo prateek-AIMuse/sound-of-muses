@@ -70,25 +70,27 @@ names and `example.invalid` emails, and *Remove all demo data* deletes them in o
 
 ## Setup
 
-1. **Supabase: a new project for the tracker** (not the academy site's). In the SQL editor run
+**Live setup:** Supabase project `yudhcvhjftnknlyhfutd` (Riyaz Tracker, Mumbai), Worker `riyaz-tracker` at
+`https://riyaz-tracker.soundofmuses.workers.dev`, planned domain `riyaztracker.com`.
+
+1. **Supabase: a separate project for the tracker** (not the academy site's). In the SQL editor run
    `supabase/migrations/20261203000000_riyaz_tracker.sql`.
    - Authentication → URL Configuration: Site URL = the tracker's address; add `https://<tracker-address>/**`
-     to the redirect URLs.
+     for every address it is served from (workers.dev and the custom domain) to the redirect URLs.
    - Authentication → Emails → Templates: paste `supabase/templates/magic_link.html` into **Magic Link**
-     and `supabase/templates/confirmation.html` into **Confirm signup**. These emails carry both a
-     sign-in button and a 6-digit code, so students can sign in even when the email opens in another browser.
+     and `supabase/templates/confirmation.html` into **Confirm signup**; email OTP length 6.
    - Authentication → Emails → SMTP: set up custom SMTP before inviting the roster. Supabase's built-in
-     sender only sends a few emails an hour.
-2. **Cloudflare.** The same account and API token as the academy site. The first deploy creates the
-   `riyaz-tracker` Worker at `https://riyaz-tracker.<your-subdomain>.workers.dev`; add a custom domain
-   such as `riyaz.soundofmusesacademy.com` under the Worker's Settings → Domains & Routes if you like.
-3. **Secrets.**
-   - GitHub → Settings → Secrets and variables → Actions: `RIYAZ_SUPABASE_URL`, `RIYAZ_SUPABASE_ANON_KEY`,
-     `RIYAZ_SITE_URL` (plus the existing `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
-   - Cloudflare → Workers & Pages → riyaz-tracker → Settings → Variables and Secrets:
-     `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_EMAILS` (comma-separated) as **Secrets**.
-4. Push to `main`. Then sign in with an admin email, go to **Students**, import the roster CSV
-   (a `name` and an `email` column), and send the invitations.
+     sender only sends a couple of emails an hour.
+2. **Public build settings** live in `.env.production` (Supabase URL and anon key: public by design). The site
+   address is not fixed: sign-in emails link back to whichever address the student used.
+3. **Worker secrets** (Cloudflare → Workers & Pages → riyaz-tracker → Settings → Variables and Secrets):
+   `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_EMAILS` (comma-separated).
+4. **Deploy:** push to `main`. The workflow uses the same `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+   repository secrets as the academy site.
+5. **Custom domain:** once the domain's nameservers point to Cloudflare, add it under the Worker's
+   Settings → Domains & Routes, and add `https://<domain>/**` to Supabase's redirect URLs.
+6. Sign in with an admin email, go to **Students**, import the roster CSV (a `name` and an `email` column),
+   and send the invitations.
 
 ## Development and tests
 
