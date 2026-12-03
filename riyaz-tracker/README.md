@@ -14,7 +14,8 @@ Workers through OpenNext by `.github/workflows/deploy-riyaz-tracker.yml`.
 
 | Path | Who | What |
 | --- | --- | --- |
-| `/` | everyone | Landing page: student sign-in, teacher sign-in and *Create a student account*. Usernames and passwords; no emails are ever sent |
+| `/` | everyone | Landing page: what the tracker does, a free tanpura player, the riyaz path, levels and leaderboards, student and teacher sign-in, *Create a student account*. Usernames and passwords; no emails are ever sent |
+| `/tanpura` | everyone | A full-page tanpura, free and open without signing in (nothing is recorded) |
 | `/signup` | new students | First and last name, email, optional phone, username, password |
 | `/account` | everyone | Change password (required after a temporary password from a teacher) |
 | `/student` | students | Level, this week's stars, **Start Riyaz**, **Log Past Practice**, goals (in progress and achieved), recognition and badges, earlier weeks |
