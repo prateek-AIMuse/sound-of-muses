@@ -277,4 +277,7 @@ details.manage[open] { background: var(--cream); border-radius: 10px; padding: 0
 .auth-card { width: 100%; max-width: 420px; display: grid; gap: 18px; }
 .auth-logo { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .auth-logo .brand-mark { width: 56px; height: 56px; font-size: 1.6rem; }
+/* On the cream sign-in pages the brand uses ink colours, not the topbar's white */
+.auth .brand, .auth .brand:hover { color: var(--indigo); }
+.auth .brand small { color: var(--muted); }
 .code-input { font-size: 1.6rem; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }
