@@ -69,6 +69,19 @@ try {
   await admin.goto(`${SITE}/`);
   assert.ok(await admin.locator("#student-username").count() && await admin.locator("#teacher-username").count() && await admin.locator("a:has-text('Create a student account')").count());
   await admin.screenshot({ path: `${SHOTS}/00-landing.png`, fullPage: true });
+  // The tanpura is free for anyone: no sign-in
+  const guest = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  for (const path of ["/", "/tanpura"]) {
+    await guest.goto(`${SITE}${path}`);
+    await guest.click("[data-testid=sa-G]");
+    await guest.click("[data-testid=tanpura-stage] button[aria-label='Play tanpura']");
+    await guest.waitForSelector("[data-testid=tanpura-stage][data-status=playing]", { timeout: 15000 });
+    assert.equal(await guest.getAttribute("[data-testid=sa-G]", "aria-pressed"), "true");
+    await guest.click("[data-testid=tanpura-stage] button[aria-label='Pause tanpura']");
+    await guest.waitForSelector("[data-testid=tanpura-stage][data-status=paused]");
+  }
+  await guest.screenshot({ path: `${SHOTS}/00b-public-tanpura.png`, fullPage: true });
+  ok("anyone can play the tanpura on the landing page and on /tanpura without signing in");
   await signIn(admin, TEACHER, "wrong-password", "teacher");
   assert.match(await admin.textContent("#teacher .notice-error"), /don't match/);
   await signIn(admin, TEACHER, TEMP, "teacher");

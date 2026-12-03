@@ -8,8 +8,12 @@ import { LOOP_END, LOOP_START, SCALES, scaleById, type Scale } from "@/lib/scale
    Web Audio loops the academy's recordings gaplessly; a plain <audio> element is the fallback. */
 
 type Status = "stopped" | "loading" | "playing" | "paused";
-type TanpuraState = { status: Status; scale: string; available: Scale[] };
-const TanpuraContext = createContext<TanpuraState>({ status: "stopped", scale: "Csharp", available: SCALES });
+type TanpuraState = {
+  status: Status; scale: string; available: Scale[]; volume: number; message: string;
+  play: () => void; pause: () => void; stop: () => void; choose: (id: string) => void; changeVolume: (v: number) => void;
+};
+const noop = () => undefined;
+const TanpuraContext = createContext<TanpuraState>({ status: "stopped", scale: "Csharp", available: SCALES, volume: 80, message: "", play: noop, pause: noop, stop: noop, choose: noop, changeVolume: noop });
 export const useTanpura = () => useContext(TanpuraContext);
 
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -19,7 +23,9 @@ const curve = (v: number) => Math.pow(v / 100, 1.6);
 type Voice = { src: AudioBufferSourceNode; gain: GainNode };
 type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
-export function TanpuraProvider({ children }: { children: React.ReactNode }) {
+/* dock: "always" in the student area; "when-playing" on public pages, so the player follows visitors down the
+   page once started; "none" where the page has its own full player */
+export function TanpuraProvider({ children, dock = "always", publicMode = false }: { children: React.ReactNode; dock?: "always" | "when-playing" | "none"; publicMode?: boolean }) {
   const [status, setStatus] = useState<Status>("stopped");
   const [scale, setScale] = useState("Csharp");
   const [volume, setVolume] = useState(80);
@@ -163,23 +169,25 @@ export function TanpuraProvider({ children }: { children: React.ReactNode }) {
     } catch { setMessage("That scale couldn't load. Check your connection and choose it again."); }
   }, [load, fadeOut, startVoice, volume]);
 
-  const changeVolume = (v: number) => {
+  const changeVolume = useCallback((v: number) => {
     setVolume(v); write("riyaz-vol", String(v));
     if (master.current && ctx.current) master.current.gain.setTargetAtTime(curve(v), ctx.current.currentTime, 0.05);
     if (fallback.current) fallback.current.volume = curve(v);
-  };
+  }, []);
 
   /* Stop sound when leaving the student area altogether */
   useEffect(() => () => { fallback.current?.pause(); ctx.current?.close().catch(() => undefined); }, []);
 
-  const value = useMemo(() => ({ status, scale, available }), [status, scale, available]);
+  const value = useMemo(() => ({ status, scale, available, volume, message, play, pause, stop, choose, changeVolume }),
+    [status, scale, available, volume, message, play, pause, stop, choose, changeVolume]);
+  const showDock = dock === "always" || (dock === "when-playing" && status !== "stopped");
   const current = scaleById(scale);
   const scaleOk = available.some((s) => s.id === scale);
 
   return (
     <TanpuraContext.Provider value={value}>
       {children}
-      <section className="dock" aria-label="Tanpura player" data-testid="tanpura" data-status={status}>
+      {showDock && <section className="dock" aria-label="Tanpura player" data-testid="tanpura" data-status={status}>
         <div className="dock-inner">
           <div className="transport">
             {status === "playing" ? (
@@ -199,7 +207,7 @@ export function TanpuraProvider({ children }: { children: React.ReactNode }) {
             <div>
               <div className="title">Tanpura</div>
               <div className="state" aria-live="polite">
-                {message || (status === "loading" ? "Loading…" : status === "playing" ? `Playing Sa = ${current?.western}` : status === "paused" ? "Paused" : "Not playing · doesn't count as practice")}
+                {message || (status === "loading" ? "Loading…" : status === "playing" ? `Playing Sa = ${current?.western}` : status === "paused" ? "Paused" : publicMode ? "Not playing" : "Not playing · doesn't count as practice")}
               </div>
             </div>
             <label className="sr-only" htmlFor="tanpura-scale">Tanpura scale (Sa)</label>
@@ -215,7 +223,7 @@ export function TanpuraProvider({ children }: { children: React.ReactNode }) {
             </label>
           </div>
         </div>
-      </section>
+      </section>}
     </TanpuraContext.Provider>
   );
 }
