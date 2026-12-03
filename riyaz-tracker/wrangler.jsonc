@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Its own Worker, so the tracker gets its own address: https://riyaz-tracker.<subdomain>.workers.dev
+  // (or a custom domain such as riyaz.soundofmusesacademy.com, added in the dashboard).
+  "name": "riyaz-tracker",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": { "enabled": true },
+  // Keep plain-text variables added in the dashboard (such as ADMIN_EMAILS) across deploys.
+  "keep_vars": true
+  // Secrets are set with `npx wrangler secret put NAME` or in the dashboard, never in this file.
+}

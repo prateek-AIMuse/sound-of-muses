@@ -1,0 +1,60 @@
+# Builds the Riyaz Tracker (riyaz-tracker/) for Cloudflare Workers and deploys it from main as its own
+# Worker, "riyaz-tracker", with its own address. Runs only when the tracker's files change.
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID      – the same ones the academy site uses
+#   RIYAZ_SUPABASE_URL, RIYAZ_SUPABASE_ANON_KEY      – the tracker's OWN Supabase project
+#   RIYAZ_SITE_URL                                    – the tracker's public address
+# Server secrets (SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAILS) are set on the Worker in Cloudflare.
+
+name: Riyaz Tracker – build and deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["riyaz-tracker/**", ".github/workflows/deploy-riyaz-tracker.yml"]
+  pull_request:
+    paths: ["riyaz-tracker/**", ".github/workflows/deploy-riyaz-tracker.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: riyaz-tracker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: riyaz-tracker
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.RIYAZ_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.RIYAZ_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SITE_URL: ${{ secrets.RIYAZ_SITE_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: riyaz-tracker/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build for Cloudflare Workers
+        run: npx opennextjs-cloudflare build
+
+      - name: Deploy
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.NEXT_PUBLIC_SUPABASE_URL != ''
+        run: npx opennextjs-cloudflare deploy
+
+      - name: Deploy skipped
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (env.CLOUDFLARE_API_TOKEN == '' || env.NEXT_PUBLIC_SUPABASE_URL == '')
+        run: echo "::warning::Riyaz Tracker not deployed. Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, RIYAZ_SUPABASE_URL, RIYAZ_SUPABASE_ANON_KEY and RIYAZ_SITE_URL as repository secrets."

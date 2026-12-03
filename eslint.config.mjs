@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Cloudflare / OpenNext build output
     ".open-next/**",
     ".wrangler/**",
+    // The Riyaz Tracker is a separate app with its own lint setup
+    "riyaz-tracker/**",
   ]),
 ]);
 

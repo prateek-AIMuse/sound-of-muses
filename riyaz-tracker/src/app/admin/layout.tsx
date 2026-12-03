@@ -1,0 +1,13 @@
+import { Topbar } from "@/components/topbar";
+import { requireAdmin } from "@/lib/auth";
+
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  const v = await requireAdmin();
+  const links = [
+    { href: "/admin", label: "Overview" },
+    { href: "/admin/students", label: "Students" },
+    { href: "/admin/settings", label: "Star targets" },
+    ...(v.students.some((s) => !s.archived_at) ? [{ href: "/student", label: "My riyaz" }] : []),
+  ];
+  return (<><Topbar links={links} home="/admin" />{children}</>);
+}

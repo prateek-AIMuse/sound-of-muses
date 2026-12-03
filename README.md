@@ -3,6 +3,9 @@
 The academy's website: a public home page with the Shruti tanpura and raag clock, plus logins for
 students, teachers and admins, and fee payments through Razorpay in INR or USD.
 
+The **Riyaz Tracker** (practice logging, tanpura and weekly stars) is a separate site with its own address,
+sign-in and database, in [`riyaz-tracker/`](riyaz-tracker/README.md).
+
 Built with Next.js 16 (App Router), Supabase (sign-in and Postgres) and Razorpay Payment Links.
 Hosted on Cloudflare Workers (free plan) through the OpenNext adapter, deployed by
 `.github/workflows/deploy-cloudflare.yml` on every push to `main`.

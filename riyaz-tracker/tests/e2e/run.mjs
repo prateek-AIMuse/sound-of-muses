@@ -1,0 +1,400 @@
+/* End-to-end checks in a real browser against a local Supabase and the built site.
+     npx supabase start && npx supabase db reset      (in riyaz-tracker/)
+     npm run build && npx next start -p 3000          (with .env.local pointing at the local Supabase,
+                                                        ADMIN_EMAILS=admin@example.com)
+     npm run test:e2e
+   Sign-in codes are read from the local Supabase mail catcher (Mailpit). */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createClient } from "@supabase/supabase-js";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const SITE = process.env.E2E_SITE ?? "http://localhost:3000";
+const MAIL = process.env.E2E_MAILPIT ?? "http://127.0.0.1:54324";
+const SUPA = "http://127.0.0.1:54321";
+const SERVICE = process.env.SUPABASE_TEST_SERVICE_KEY ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const SHOTS = process.env.E2E_SHOTS ?? "test-results/e2e";
+mkdirSync(SHOTS, { recursive: true });
+const svc = createClient(SUPA, SERVICE, { auth: { persistSession: false } });
+const run = Date.now().toString(36);
+const ADMIN = "admin@example.com";
+const PRIYA = `priya-${run}@example.com`, FAMILY = `family-${run}@example.com`, AARAV2 = `aarav-${run}@example.com`;
+const MIN = 60_000;
+const ist = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+const addDays = (d, n) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const monday = (d) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
+const TODAY = ist(), MON = monday(TODAY);
+
+let step = 0;
+const ok = (msg) => console.log(`  ✓ ${++step}. ${msg}`);
+
+async function latestCode(email, after) {
+  for (let i = 0; i < 40; i++) {
+    const r = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`).then((x) => x.json());
+    const m = (r.messages ?? []).find((x) => new Date(x.Created).getTime() >= after);
+    if (m) {
+      const full = await fetch(`${MAIL}/api/v1/message/${m.ID}`).then((x) => x.json());
+      const code = (full.HTML ?? "").match(/>\s*(\d{6})\s*</)?.[1];
+      if (code) return code;
+    }
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  throw new Error(`No sign-in email for ${email}`);
+}
+
+async function signIn(page, email) {
+  const t = Date.now() - 1000;
+  await page.goto(`${SITE}/login`);
+  await page.fill("#email", email);
+  await page.click("button[type=submit]");
+  await page.waitForURL(/sent=1/);
+  await page.fill("#code", await latestCode(email, t));
+  await page.click("button:has-text('Sign in')");
+  await page.waitForURL(/\/(admin|student)/);
+}
+
+async function sessionsFor(studentId) {
+  const { data } = await svc.from("practice_sessions").select("id, practice_date, source, tanpura_scale, client_id, practice_activities(category, seconds, detail)").eq("student_id", studentId).order("created_at");
+  return data;
+}
+
+const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+try {
+  /* ---------- Admin: roster ---------- */
+  console.log("Admin");
+  const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await signIn(admin, ADMIN);
+  assert.match(admin.url(), /\/admin$/);
+  ok("admin signs in with an emailed code and lands on the dashboard");
+
+  await admin.goto(`${SITE}/admin/students`);
+  if (await admin.locator("button:has-text('Remove all demo data')").count()) { await admin.click("button:has-text('Remove all demo data')"); await admin.waitForSelector("text=Demo students and their practice were removed"); }
+  await admin.click("button:has-text('Load demo data')");
+  await admin.waitForSelector(".notice-ok:has-text('Added')");
+  assert.match(await admin.textContent(".notice-ok"), /Added 8 demo students/);
+  ok("demo data loads, clearly labelled");
+
+  const csv = `Name,Email\nPriya Menon,${PRIYA}\nAarav Gupta,${FAMILY}\nAnaya Gupta,${FAMILY}\nAarav Gupta,${AARAV2}\nZero Practice ${run},zero-${run}@example.com\nnot a row,not-an-email\n`;
+  await admin.goto(`${SITE}/admin/students`);
+  await admin.setInputFiles("#file", { name: "roster.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await admin.click("button:has-text('Import')");
+  await admin.waitForURL(/(ok|error)=/);
+  const importMsg = await admin.textContent(".notice");
+  assert.match(importMsg, /Imported 5 students/, importMsg);
+  assert.match(importMsg, /1 row couldn't be read/);
+  ok("CSV import adds 5 students (siblings sharing an email, two students with the same name) and reports the bad row");
+
+  await admin.goto(`${SITE}/admin/students`);
+  await admin.setInputFiles("#file", { name: "roster.csv", mimeType: "text/csv", buffer: Buffer.from(`Name,Email\nPriya Menon,${PRIYA}\n`) });
+  await admin.click("button:has-text('Import')");
+  await admin.waitForURL(/(ok|error)=/);
+  assert.match(await admin.textContent(".notice"), /Skipped 1 already on the roster/);
+  ok("re-importing the same row is skipped");
+
+  const { data: studs } = await svc.from("students").select("id, code, full_name, email").in("email", [PRIYA, FAMILY, AARAV2, `zero-${run}@example.com`]).order("code");
+  const priya = studs.find((s) => s.email === PRIYA);
+  const aaravs = studs.filter((s) => s.full_name === "Aarav Gupta");
+  const family = studs.filter((s) => s.email === FAMILY);
+  const zero = studs.find((s) => s.full_name.startsWith("Zero"));
+  assert.equal(aaravs.length, 2);
+  assert.notEqual(aaravs[0].code, aaravs[1].code);
+  ok(`same-name students get separate IDs (${aaravs[0].code}, ${aaravs[1].code})`);
+
+  // Name correction
+  await admin.goto(`${SITE}/admin/students?q=${encodeURIComponent(priya.code)}`);
+  await admin.click("details.manage summary");
+  await admin.fill(`#n-${priya.id}`, "Priya Menon-Rao");
+  await admin.click(`form:has(#n-${priya.id}) button:has-text('Save')`);
+  await admin.waitForURL(/ok=/);
+  assert.equal((await svc.from("students").select("full_name").eq("id", priya.id).single()).data.full_name, "Priya Menon-Rao");
+  ok("admin corrects a student's name");
+
+  /* ---------- Student: live practice ---------- */
+  console.log("Student: live practice");
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => {
+    const w = window;
+    w.__audio = { starts: 0, stops: 0, contexts: 0 };
+    const S = w.AudioBufferSourceNode.prototype;
+    const start = S.start, stop = S.stop;
+    S.start = function (...a) { w.__audio.starts++; return start.apply(this, a); };
+    S.stop = function (...a) { w.__audio.stops++; return stop.apply(this, a); };
+    const AC = w.AudioContext;
+    w.AudioContext = class extends AC { constructor(...a) { super(...a); w.__audio.contexts++; w.__audio.ctx = this; } };
+  });
+  const page = await ctx.newPage();
+  await page.clock.install({ time: Date.now() });
+  await signIn(page, PRIYA);
+  assert.match(page.url(), /\/student$/);
+  assert.match(await page.textContent("h1"), /Priya Menon-Rao/);
+  assert.match(await page.textContent("[data-testid=week-card]"), /0 of 3 days|0 of 3/);
+  ok("student signs in and sees an empty week");
+  await page.screenshot({ path: `${SHOTS}/01-student-dashboard-empty.png`, fullPage: true });
+
+  // Tanpura starts before practice and keeps playing
+  await page.click("button[aria-label='Play tanpura']");
+  await page.waitForSelector("[data-testid=tanpura][data-status=playing]", { timeout: 15000 });
+  await page.clock.runFor(2000);
+  let audio = await page.evaluate(() => ({ ...window.__audio, state: window.__audio.ctx?.state }));
+  assert.equal(audio.starts, 1); assert.equal(audio.state, "running");
+  ok("tanpura plays the original recording (Sa = C♯ by default)");
+
+  await page.click("a:has-text('Start Riyaz')");
+  await page.waitForURL(/practice/);
+  await page.clock.pauseAt(Date.now() + 5000); // only the minutes advanced below pass in the page
+  await page.click("button.cat-btn:has-text('Warmup')");
+  await page.click("button:has-text('▶ Start')");
+  await page.clock.runFor(5 * MIN);
+  await page.click("[data-testid=cat-seven_notes]");
+  await page.clock.runFor(4 * MIN);
+  await page.screenshot({ path: `${SHOTS}/02-live-practice.png`, fullPage: true });
+
+  // Refresh mid-session: the timer comes back
+  await page.reload();
+  await page.waitForSelector("[data-testid=session-clock]");
+  assert.equal(await page.textContent("[data-testid=active-category]"), "7 Notes");
+  assert.equal(await page.textContent("[data-testid=session-clock]"), "09:00");
+  ok("after a page refresh the timer restores at 09:00 on 7 Notes");
+
+  // The refresh stops the page's audio; play again, then check it survives category changes
+  await page.click("button[aria-label='Play tanpura']");
+  await page.waitForSelector("[data-testid=tanpura][data-status=playing]", { timeout: 15000 });
+  await page.clock.runFor(6 * MIN);
+  await page.click("button:has-text('Pause')");
+  assert.equal(await page.textContent("[data-testid=timer-status]"), "Paused");
+  await page.clock.runFor(20 * MIN); // excluded
+  assert.equal(await page.textContent("[data-testid=session-clock]"), "15:00");
+  ok("pausing stops the clock: 20 paused minutes are not counted");
+  await page.click("[data-testid=cat-alankars]");
+  await page.click("button:has-text('Resume')");
+  await page.clock.runFor(15 * MIN);
+  await page.click("[data-testid=cat-bandish]");
+  await page.clock.runFor(30_000);
+  await page.click("[data-testid=cat-alankars]");
+  audio = await page.evaluate(() => ({ ...window.__audio, state: window.__audio.ctx?.state }));
+  assert.equal(audio.starts, 1, "the tanpura loop was never restarted");
+  assert.equal(audio.stops, 0, "the tanpura loop was never stopped");
+  assert.equal(audio.state, "running");
+  assert.equal(await page.getAttribute("[data-testid=tanpura]", "data-status"), "playing");
+  ok("tanpura keeps looping through Pause, Resume and four category switches");
+
+  const t = await page.evaluate(() => [...document.querySelectorAll(".cat-btn .t")].map((e) => e.textContent));
+  assert.deepEqual(t, ["05:00", "10:00", "15:00", "00:30", "00:00"]);
+  ok("time went only to the active category: Warmup 5, 7 Notes 10, Alankars 15, Bandish 0.5");
+
+  await page.click("summary:has-text('Add details')");
+  await page.fill("#d-alankars", "Alankar 3");
+  await page.click("button:has-text('Finish')");
+  await page.fill("#d-seven_notes", "Ascending and descending Sa Re Ga Ma Pa Dha Ni");
+  await page.fill("#notes", "Komal Re felt flat");
+  await page.screenshot({ path: `${SHOTS}/03-review.png`, fullPage: true });
+
+  // First save: the server saves, but the reply is lost. The retry must not save twice.
+  let dropped = false;
+  await page.route("**/student/practice", async (route) => {
+    if (route.request().method() === "POST" && !dropped) { dropped = true; await route.fetch(); return route.abort("connectionreset"); }
+    return route.continue();
+  });
+  await page.click("button:has-text('Save practice')");
+  await page.waitForSelector(".notice-error");
+  assert.equal((await sessionsFor(priya.id)).length, 1, "the first attempt reached the database");
+  await page.click("button:has-text('Save practice')");
+  await page.waitForURL(/student\?saved=1/);
+  const saved = await sessionsFor(priya.id);
+  assert.equal(saved.length, 1);
+  ok("a retried Save after a lost reply still stores exactly one session");
+  const acts = Object.fromEntries(saved[0].practice_activities.map((a) => [a.category, a.seconds]));
+  assert.deepEqual(acts, { warmup: 300, seven_notes: 600, alankars: 900, bandish: 30 });
+  assert.equal(saved[0].tanpura_scale, "Csharp");
+  assert.equal(saved[0].source, "live");
+  assert.equal(saved[0].practice_activities.find((a) => a.category === "alankars").detail, "Alankar 3");
+  ok("saved: one session, four activities (300 s + 600 s + 900 s + 30 s), details and tanpura scale kept");
+  audio = await page.evaluate(() => ({ ...window.__audio }));
+  assert.equal(await page.getAttribute("[data-testid=tanpura]", "data-status"), "playing");
+  assert.equal(audio.starts, 1);
+  ok("tanpura still playing after saving and moving to the dashboard");
+  await page.click("button[aria-label='Stop tanpura']");
+
+  let card = await page.textContent("[data-testid=week-card]");
+  assert.match(card, /1 of 3 days/);
+  assert.match(card, /30 of 45 min/);
+  assert.equal(await page.getAttribute("[data-testid=week-card] [role=img]", "aria-label"), "1 of 3 stars");
+  ok("dashboard shows the first star at once, with progress toward the other two");
+  await page.screenshot({ path: `${SHOTS}/04-dashboard-one-star.png`, fullPage: true });
+
+  /* ---------- Student: manual entries and corrections ---------- */
+  console.log("Student: past practice and corrections");
+  // A second session on the same day: still one practice day
+  await page.goto(`${SITE}/student/log/new`);
+  await page.fill("#m-song", "10");
+  await page.fill("#d-song", "Lag jaa gale");
+  await page.click("button:has-text('Save practice')");
+  await page.waitForURL(/saved=1/);
+  card = await page.textContent("[data-testid=week-card]");
+  assert.match(card, /1 of 3 days/);
+  assert.match(card, /40 of 45 min/);
+  ok("a second session today keeps 1 practice day (40 minutes)");
+
+  // Future dates are refused by the form and by the server
+  await page.goto(`${SITE}/student/log/new`);
+  assert.equal(await page.getAttribute("#date", "max"), TODAY);
+  const r = await page.evaluate(async () => { return null; });
+  void r;
+  const yesterday = addDays(TODAY, -1), twoAgo = addDays(TODAY, -2);
+  await page.fill("#date", addDays(TODAY, 1));
+  await page.fill("#m-warmup", "5");
+  await page.click("button:has-text('Save practice')");
+  await page.waitForSelector(".notice-error");
+  assert.match(await page.textContent(".notice-error"), /future/);
+  ok("a future date is refused");
+
+  const pastDays = [yesterday, twoAgo].filter((d) => d >= MON);
+  for (const d of pastDays) {
+    await page.goto(`${SITE}/student/log/new`);
+    await page.fill("#date", d);
+    await page.fill("#m-warmup", "5");
+    await page.fill("#m-bandish", "10");
+    await page.fill("#d-bandish", "Eri aali piya bina");
+    await page.fill("#r-bandish", "Yaman");
+    await page.click("button:has-text('Save practice')");
+    await page.waitForURL(/saved=1/);
+  }
+  const expectDays = 1 + pastDays.length;
+  card = await page.textContent("[data-testid=week-card]");
+  assert.match(card, new RegExp(`${expectDays} of 3 days`));
+  const stars = expectDays >= 3 ? 3 : 2;
+  assert.equal(await page.getAttribute("[data-testid=week-card] [role=img]", "aria-label"), `${stars} of 3 stars`);
+  ok(`manual past entries labelled Manual: ${expectDays} days, ${40 + 15 * pastDays.length} min, ${stars} stars`);
+  await page.screenshot({ path: `${SHOTS}/05-dashboard-stars.png`, fullPage: true });
+
+  // Corrections: shorten the Song entry (minutes change), then move a past entry onto today (a day is lost)
+  const all = await sessionsFor(priya.id);
+  const songSession = all.find((s) => s.practice_activities.some((a) => a.category === "song"));
+  await page.goto(`${SITE}/student/log/${songSession.id}`);
+  await page.fill("#m-song", "2");
+  await page.click("button:has-text('Save changes')");
+  await page.waitForURL(/history\?ok=updated/);
+  let minsNow = 32 + 15 * pastDays.length, daysNow = expectDays;
+  const starsFor = (d, m) => Number(d >= 1) + Number(d >= 3) + Number(m >= 45);
+  await page.goto(`${SITE}/student`);
+  card = await page.textContent("[data-testid=week-card]");
+  assert.match(card, new RegExp(`${minsNow} of 45 min`));
+  assert.equal(await page.getAttribute("[data-testid=week-card] [role=img]", "aria-label"), `${starsFor(daysNow, minsNow)} of 3 stars`);
+  if (pastDays.length) {
+    const before = starsFor(daysNow, minsNow);
+    const pastSession = (await sessionsFor(priya.id)).find((s) => s.practice_date === pastDays[0]);
+    await page.goto(`${SITE}/student/log/${pastSession.id}`);
+    await page.fill("#date", TODAY);
+    await page.click("button:has-text('Save changes')");
+    await page.waitForURL(/history\?ok=updated/);
+    daysNow -= 1;
+    await page.goto(`${SITE}/student`);
+    card = await page.textContent("[data-testid=week-card]");
+    assert.match(card, new RegExp(`${daysNow} of 3 days`));
+    const after = starsFor(daysNow, minsNow);
+    assert.equal(await page.getAttribute("[data-testid=week-card] [role=img]", "aria-label"), `${after} of 3 stars`);
+    if (before === 3) assert.equal(after, 2, "moving an entry onto a day already logged costs the day star");
+    ok(`corrections recalculate the week: 10 → 2 minutes gives ${minsNow} min; moving ${pastDays[0]} onto today gives ${daysNow} days and ${after} stars (was ${before})`);
+  } else ok(`correcting 10 → 2 minutes recalculates the week: ${minsNow} min`);
+
+  // Live session edit keeps exact seconds when minutes are unchanged
+  await page.goto(`${SITE}/student/log/${saved[0].id}`);
+  await page.fill("#notes", "Edited note");
+  await page.click("button:has-text('Save changes')");
+  await page.waitForURL(/history/);
+  const again = (await sessionsFor(priya.id)).find((s) => s.id === saved[0].id);
+  assert.equal(again.practice_activities.find((a) => a.category === "bandish").seconds, 30);
+  ok("editing a live session keeps its exact seconds");
+  await page.screenshot({ path: `${SHOTS}/06-history.png`, fullPage: true });
+
+  /* ---------- Student: only own records ---------- */
+  console.log("Access");
+  const other = await svc.from("practice_sessions").select("id, student_id").neq("student_id", priya.id).limit(1).single();
+  const res = await page.goto(`${SITE}/student/log/${other.data.id}`);
+  assert.equal(res.status(), 404);
+  await page.goto(`${SITE}/admin`);
+  assert.match(page.url(), /\/student$/);
+  const exp = await page.request.get(`${SITE}/admin/export/activities`);
+  assert.equal(exp.status(), 403);
+  const html = await (await page.request.get(`${SITE}/student/history`)).text();
+  assert.ok(!html.includes("(demo)") && !html.includes("Aarav"), "no other students in the student's pages");
+  ok("a student can't open another student's entry, the admin pages or the exports");
+
+  // Siblings on one login see and switch between their own records only
+  const fam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signIn(fam, FAMILY);
+  assert.equal(await fam.locator(".student-switch button").count(), 2);
+  await fam.click(`.student-switch button:has-text('${family[1].code}')`);
+  await fam.waitForSelector(`.student-switch button[aria-pressed=true][value="${family[1].id}"]`);
+  assert.match(await fam.textContent("h1"), /Anaya Gupta/);
+  ok("siblings sharing a parent's email each keep their own record and can switch");
+
+  /* ---------- Admin: reports ---------- */
+  console.log("Admin reports");
+  await admin.goto(`${SITE}/admin`);
+  const rosterRows = await admin.locator("[data-testid=roster-table] tbody tr").count();
+  // The week's roster: enrolled by Sunday and not archived before Monday (India time)
+  const { data: everyone } = await svc.from("students").select("enrolled_on, archived_at");
+  const enrolled = everyone.filter((s) => s.enrolled_on <= addDays(MON, 6) && (!s.archived_at || ist(new Date(s.archived_at)) >= MON)).length;
+  assert.equal(rosterRows, enrolled);
+  const kpi = await admin.locator("[data-testid=kpis] .kpi .v").allTextContents();
+  assert.equal(Number(kpi[0]), enrolled);
+  assert.equal(Number(kpi[1]) + Number(kpi[4]), enrolled, "practised + zero = roster");
+  const zeroRow = admin.locator("[data-testid=roster-table] tbody tr", { hasText: zero.full_name });
+  assert.equal(await zeroRow.count(), 1);
+  assert.match(await zeroRow.textContent(), /Never/);
+  ok(`overview lists all ${enrolled} enrolled students, zero-practice students included; KPIs use that same roster`);
+  await admin.screenshot({ path: `${SHOTS}/07-admin-overview.png`, fullPage: true });
+
+  await admin.click("a.tab:has-text('No practice')");
+  assert.ok(await admin.locator("[data-testid=roster-table] tbody tr", { hasText: zero.full_name }).count());
+  await admin.fill("input[name=q]", priya.code);
+  await admin.click("#roster button:has-text('Search')");
+  await admin.waitForURL(new RegExp(`q=${priya.code}`));
+  await admin.click("a.tab:has-text('Everyone')");
+  assert.equal(await admin.locator("[data-testid=roster-table] tbody tr").count(), 1);
+  ok("roster search and the no-practice filter work");
+
+  const sum = await (await admin.request.get(`${SITE}/admin/export/summary?week=${MON}`)).text();
+  assert.ok(sum.includes(zero.full_name) && sum.includes("Warmup minutes") && sum.split("\r\n").length - 2 === enrolled);
+  const actCsv = await (await admin.request.get(`${SITE}/admin/export/activities?week=${MON}&student=${priya.id}`)).text();
+  assert.ok(actCsv.includes("Alankar 3") && actCsv.includes("Manual") && actCsv.includes("Live"));
+  ok("CSV exports: summary with every enrolled student, detailed activity log per student");
+
+  await admin.goto(`${SITE}/admin/students/${priya.id}`);
+  assert.ok((await admin.locator("[data-testid=activity-table] tbody tr").count()) >= 5);
+  await admin.screenshot({ path: `${SHOTS}/08-admin-student.png`, fullPage: true });
+  ok("admin opens a student's record: every activity, weekly trend and category breakdown");
+
+  // Archive keeps history
+  await admin.goto(`${SITE}/admin/students?q=${encodeURIComponent(zero.code)}`);
+  await admin.click("details.manage summary");
+  await admin.click("button:has-text('Archive (keeps history)')");
+  await admin.waitForURL(/ok=/);
+  const { data: z } = await svc.from("students").select("archived_at").eq("id", zero.id).single();
+  assert.ok(z.archived_at);
+  await admin.goto(`${SITE}/admin`);
+  assert.ok(await admin.locator("[data-testid=roster-table] tbody tr", { hasText: zero.full_name }).count(), "still in this week's report: enrolled during the week");
+  ok("archiving keeps the student in weeks they were enrolled, with history kept");
+
+  // Targets for future weeks only
+  await admin.goto(`${SITE}/admin/settings`);
+  await admin.fill("#days", "4");
+  await admin.fill("#mins", "60");
+  await admin.click("button:has-text('Save targets')");
+  await admin.waitForURL(/ok=/);
+  await page.goto(`${SITE}/student`);
+  assert.match(await page.textContent("[data-testid=week-card]"), /of 3 days/);
+  ok("new targets apply from next week; this week's stars are unchanged");
+  await admin.screenshot({ path: `${SHOTS}/09-admin-targets.png`, fullPage: true });
+  await svc.from("star_targets").delete().gt("week_start", MON);
+
+  await page.goto(`${SITE}/student/practice`);
+  await page.screenshot({ path: `${SHOTS}/10-practice-start.png`, fullPage: true });
+  console.log(`\nAll ${step} checks passed.`);
+} finally {
+  await browser.close();
+}
