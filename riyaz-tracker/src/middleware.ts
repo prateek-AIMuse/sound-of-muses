@@ -18,8 +18,9 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  // Checks the token locally (and refreshes it when it has expired), with no call to the sign-in server
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) {
     const login = request.nextUrl.clone();
     login.pathname = "/";
     login.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}`;

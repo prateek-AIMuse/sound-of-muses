@@ -87,7 +87,9 @@ export async function changePassword(form: FormData) {
   const back = (error: string): never => redirect(`/account?${new URLSearchParams({ error, ...(v.mustChangePassword ? { first: "1" } : {}) })}`);
   const problem = passwordProblem(password, confirm);
   if (problem) back(problem);
-  const { error } = await (await createClient()).auth.updateUser({ password, data: { must_change_password: false } });
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password, data: { must_change_password: false } });
   if (error) back(/different/i.test(error.message) ? "Choose a password different from the temporary one." : authErrorMessage(error.message));
+  await supabase.auth.refreshSession(); // a fresh token without the "temporary password" flag
   redirect("/account?saved=1");
 }

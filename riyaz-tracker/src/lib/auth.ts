@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -17,15 +18,19 @@ export type Viewer = {
   students: Student[];         // roster entries linked to this login
 };
 
-/* Who is signed in, and whether they are a teacher, a student, or both */
-export async function getViewer(): Promise<Viewer | null> {
+/* Who is signed in, and whether they are a teacher, a student, or both. Worked out once per request (the
+   layout and the page share it). The sign-in token is checked locally against the project's public signing
+   key, so this costs no call to the sign-in server; teacher status and roster entries come from the database. */
+export const getViewer = cache(async (): Promise<Viewer | null> => {
   await connection();
   if (!supabaseConfigured()) return null;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  const meta = (user.user_metadata ?? {}) as { username?: string; must_change_password?: boolean };
-  const username = meta.username ?? (user.email ?? "").replace(`@${LOGIN_DOMAIN}`, "");
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
+  const user = { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" };
+  const meta = (claims.user_metadata ?? {}) as { username?: string; must_change_password?: boolean };
+  const username = meta.username ?? user.email.replace(`@${LOGIN_DOMAIN}`, "");
 
   const [{ data: admin }, { data: students }] = await Promise.all([
     supabase.from("admins").select("full_name").eq("user_id", user.id).maybeSingle(),
@@ -36,7 +41,7 @@ export async function getViewer(): Promise<Viewer | null> {
     userId: user.id, username, isAdmin: !!admin, mustChangePassword: !!meta.must_change_password, students: list,
     name: admin?.full_name || list[0]?.full_name || username,
   };
-}
+});
 
 /* Someone signed in with a temporary password chooses their own before going anywhere else */
 function needsNewPassword(v: Viewer) {
