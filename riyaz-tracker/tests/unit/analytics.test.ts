@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import { academyCategories, summarize, weekKpis, weeklyTrend } from "../../src/lib/analytics";
 import type { Session, Student } from "../../src/lib/types";
 import { DEFAULT_TARGET } from "../../src/lib/stars";
-import type { Category } from "../../src/lib/categories";
+import { exercise, type ExerciseId } from "../../src/lib/categories";
 
 const MON = "2026-11-30", SUN = "2026-12-06";
 const stu = (id: string, name: string, extra: Partial<Student> = {}): Student => ({
   id, code: id.toUpperCase(), full_name: name, email: `${id}@example.com`, user_id: null, enrolled_on: "2026-01-01",
-  archived_at: null, is_demo: false, username: null, phone: null, created_at: "2026-01-01T00:00:00Z", ...extra,
+  archived_at: null, is_demo: false, username: null, phone: null, level: "beginner", custom_plan: false, created_at: "2026-01-01T00:00:00Z", ...extra,
 });
 let n = 0;
-const ses = (student_id: string, practice_date: string, acts: [Category, number][]): Session => ({
+const ses = (student_id: string, practice_date: string, acts: [ExerciseId, number][]): Session => ({
   id: `s${++n}`, student_id, source: "manual", practice_date, started_at: null, ended_at: null, notes: null, tanpura_scale: null, edited_at: null, created_at: "",
-  practice_activities: acts.map(([category, min], position) => ({ position, category, seconds: min * 60, detail: null, raag: null })),
+  practice_activities: acts.map(([ex, min], position) => ({ position, category: exercise(ex).category, exercise: ex, seconds: min * 60, detail: null, raag: null })),
 });
 
 const students = [
@@ -25,12 +25,12 @@ const students = [
   stu("f", "Farah", { archived_at: "2026-12-03T10:00:00Z" }), // left during the week: still counted
 ];
 const sessions = [
-  ses("a", "2026-12-01", [["warmup", 5], ["seven_notes", 10], ["alankars", 15]]),
-  ses("a", "2026-12-01", [["song", 10]]),
-  ses("a", "2026-12-03", [["bandish", 10]]),
-  ses("a", "2026-12-05", [["warmup", 5]]),
-  ses("b", "2026-12-02", [["song", 20]]),
-  ses("b", "2026-11-25", [["song", 60]]), // previous week
+  ses("a", "2026-12-01", [["om_riyaaz", 5], ["seven_notes", 10], ["alankars", 15]]),
+  ses("a", "2026-12-01", [["karaoke", 10]]),
+  ses("a", "2026-12-03", [["sthayi", 10]]),
+  ses("a", "2026-12-05", [["lip_trill", 5]]),
+  ses("b", "2026-12-02", [["feeling", 20]]),
+  ses("b", "2026-11-25", [["feeling", 60]]), // previous week
 ];
 
 test("weekly report: same roster for counts, zero-practice students included", () => {
@@ -52,13 +52,13 @@ test("weekly report: same roster for counts, zero-practice students included", (
 });
 
 test("a student who practised is counted even if enrolled later", () => {
-  const rows = summarize(students, [...sessions, ses("d", "2026-12-04", [["warmup", 5]])], MON, SUN, [DEFAULT_TARGET]);
+  const rows = summarize(students, [...sessions, ses("d", "2026-12-04", [["lip_trill", 5]])], MON, SUN, [DEFAULT_TARGET]);
   assert.ok(rows.some((r) => r.student.id === "d"));
 });
 
 test("category breakdown for the academy", () => {
   const t = academyCategories(summarize(students, sessions, MON, SUN, [DEFAULT_TARGET]));
-  assert.deepEqual(t, { warmup: 600, seven_notes: 600, alankars: 900, bandish: 600, song: 1800 });
+  assert.deepEqual(t, { warmup: 2100, bandish: 600, alaap: 0, taan: 0, song: 1800 });
 });
 
 test("date range sums stars across the weeks it touches", () => {

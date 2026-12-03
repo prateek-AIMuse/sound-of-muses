@@ -8,6 +8,8 @@ import { DEMO_STUDENTS, demoSessions } from "@/lib/demo";
 import { emailOk, normName, normUsername, passwordProblem, phoneProblem, usernameProblem } from "@/lib/accounts";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/logins";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { CATEGORY_LABEL, LEVEL_LABEL, exercise, isCategory, isExercise, isLevel, sortExercises, type Level } from "@/lib/categories";
+import { isGoalKind } from "@/lib/goals";
 import type { Student } from "@/lib/types";
 import { addDays, isIsoDate, todayIst, weekStart } from "@/lib/week";
 
@@ -18,6 +20,9 @@ function done(to: string, msg: string, kind: "ok" | "error" = "ok"): never {
   redirect(`${path}${path.includes("?") ? "&" : "?"}${kind}=${encodeURIComponent(msg)}${hash ? "#" + hash : ""}`);
 }
 const ROSTER = "/admin/students";
+const levelOf = (f: FormData): Level => { const l = str(f, "level"); return isLevel(l) ? l : "beginner"; };
+/* Where to go after a form: an admin page the form named, or a default */
+const backTo = (f: FormData, fallback: string) => { const b = str(f, "back"); return /^\/admin(\/[\w\-/]*)?(\?[\w=&%-]*)?(#[\w-]+)?$/.test(b) ? b : fallback; };
 
 export async function addStudent(form: FormData) {
   await requireAdmin();
@@ -26,7 +31,7 @@ export async function addStudent(form: FormData) {
   if (!full_name) done(ROSTER, "Enter the student's name.", "error");
   if (!emailOk(email)) done(ROSTER, "Enter a valid email address.", "error");
   const db = await createClient();
-  const { data, error } = await db.from("students").insert({ full_name, email, ...(isIsoDate(enrolled) ? { enrolled_on: enrolled } : {}) }).select().single();
+  const { data, error } = await db.from("students").insert({ full_name, email, level: levelOf(form), ...(isIsoDate(enrolled) ? { enrolled_on: enrolled } : {}) }).select().single();
   if (error) done(ROSTER, `Couldn't add the student: ${error.message}`, "error");
   const sameName = await db.from("students").select("id", { count: "exact", head: true }).eq("full_name", full_name).is("archived_at", null);
   let msg = `Added ${full_name} (${data.code}).`;
@@ -52,11 +57,11 @@ export async function importRoster(form: FormData) {
   const key = (n: string, e: string) => `${n.toLowerCase()}|${e}`;
   const seen = new Set((existing ?? []).map((s) => key(s.full_name, s.email)));
   const fresh = rows.filter((r) => { const k = key(r.full_name, r.email); if (seen.has(k)) return false; seen.add(k); return true; });
-  const enrolled = str(form, "enrolled_on");
+  const enrolled = str(form, "enrolled_on"), level = levelOf(form);
 
   let added: Student[] = [];
   if (fresh.length) {
-    const { data, error } = await db.from("students").insert(fresh.map((r) => ({ full_name: r.full_name, email: r.email, ...(isIsoDate(enrolled) ? { enrolled_on: enrolled } : {}) }))).select();
+    const { data, error } = await db.from("students").insert(fresh.map((r) => ({ full_name: r.full_name, email: r.email, level, ...(isIsoDate(enrolled) ? { enrolled_on: enrolled } : {}) }))).select();
     if (error) done(ROSTER, `Import failed, nothing was added: ${error.message}`, "error");
     added = data as Student[];
   }
@@ -73,7 +78,7 @@ export async function updateStudent(form: FormData) {
   if (!full_name || !emailOk(email)) done(ROSTER, "Enter a name and a valid email.", "error");
   const bad = phoneProblem(phone);
   if (bad) done(ROSTER, bad, "error");
-  const { error } = await (await createClient()).from("students").update({ full_name, email, phone: phone || null }).eq("id", id);
+  const { error } = await (await createClient()).from("students").update({ full_name, email, phone: phone || null, ...(form.has("level") ? { level: levelOf(form) } : {}) }).eq("id", id);
   done(ROSTER, error ? `Couldn't save: ${error.message}` : `Saved ${full_name}.`, error ? "error" : "ok");
 }
 
@@ -120,7 +125,7 @@ export async function addDemoData() {
   if (count) done(ROSTER, "Demo data is already loaded.");
   const today = todayIst();
   const { data: studs, error } = await svc.from("students").insert(DEMO_STUDENTS.map((s, i) => ({
-    full_name: `${s.name} (demo)`, email: `demo-${i + 1}@example.invalid`, is_demo: true, enrolled_on: addDays(weekStart(today), -7 * 8),
+    full_name: `${s.name} (demo)`, email: `demo-${i + 1}@example.invalid`, level: s.level, is_demo: true, enrolled_on: addDays(weekStart(today), -7 * 8),
   }))).select("id");
   if (error || !studs) done(ROSTER, `Couldn't add demo data: ${error?.message}`, "error");
   const sessions = demoSessions(today);
@@ -195,4 +200,86 @@ export async function removeTeacher(form: FormData) {
   const { count } = await svc.from("students").select("id", { count: "exact", head: true }).eq("user_id", userId);
   if (!count) await deleteLogin(userId);
   done(TEACHERS, `${t.full_name} is no longer a teacher${count ? "; their student login still works" : " and their login was removed"}.`);
+}
+
+/* ---------- Levels, practice plans and goals ---------- */
+
+export async function setStudentLevel(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id"), level = levelOf(form);
+  const back = backTo(form, `/admin/students/${id}`);
+  const { error } = await (await createClient()).from("students").update({ level }).eq("id", id);
+  done(back, error ? `Couldn't change the level: ${error.message}` : `Moved to the ${LEVEL_LABEL[level]} batch.`, error ? "error" : "ok");
+}
+
+const chosenExercises = (f: FormData) => sortExercises(f.getAll("exercise").map(String).filter(isExercise));
+
+/* A level's practice plan: the exercises every student at that level sees (unless they have their own plan) */
+export async function saveLevelPlan(form: FormData) {
+  await requireAdmin();
+  const level = levelOf(form), list = chosenExercises(form);
+  const back = `/admin/plans#${level}`;
+  if (!list.length) done(back, "Choose at least one exercise for the plan.", "error");
+  const db = await createClient();
+  const del = await db.from("level_exercises").delete().eq("level", level);
+  if (del.error) done(back, `Couldn't save the plan: ${del.error.message}`, "error");
+  const { error } = await db.from("level_exercises").insert(list.map((exercise) => ({ level, exercise })));
+  done(back, error ? `Couldn't save the plan: ${error.message}` : `Saved the ${LEVEL_LABEL[level]} plan: ${list.length} exercises.`, error ? "error" : "ok");
+}
+
+/* One student's plan: their level's plan, or a custom list of exercises */
+export async function saveStudentPlan(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id"), custom = str(form, "mode") === "custom", list = chosenExercises(form);
+  const back = `/admin/students/${id}#plan`;
+  if (custom && !list.length) done(back, "Choose at least one exercise, or use the level's plan.", "error");
+  const db = await createClient();
+  const del = await db.from("student_exercises").delete().eq("student_id", id);
+  if (del.error) done(back, `Couldn't save the plan: ${del.error.message}`, "error");
+  if (custom) {
+    const ins = await db.from("student_exercises").insert(list.map((exercise) => ({ student_id: id, exercise })));
+    if (ins.error) done(back, `Couldn't save the plan: ${ins.error.message}`, "error");
+  }
+  const { error } = await db.from("students").update({ custom_plan: custom }).eq("id", id);
+  done(back, error ? `Couldn't save the plan: ${error.message}` : custom ? `Saved a custom plan with ${list.length} exercises.` : "Now following the level's plan.", error ? "error" : "ok");
+}
+
+export async function addGoal(form: FormData) {
+  const me = await requireAdmin();
+  const back = backTo(form, "/admin/goals");
+  const fail: (m: string) => never = (m) => done(back, m, "error");
+  const who = str(form, "audience"), kind = str(form, "kind"), target = Number(str(form, "target")), scope = str(form, "scope");
+  const starts_on = str(form, "starts_on"), ends_on = str(form, "ends_on");
+  const [type, value] = who.split(":");
+  const level = type === "level" && isLevel(value) ? value : null;
+  const student_id = type === "student" && /^[0-9a-f-]{36}$/i.test(value ?? "") ? value : null;
+  if (!level && !student_id) fail("Choose a batch or a student for the goal.");
+  if (!isGoalKind(kind)) fail("Choose what kind of goal it is.");
+  if (!Number.isInteger(target) || target < 1 || target > 100000) fail("Enter a whole number for the target.");
+  if (!isIsoDate(starts_on) || !isIsoDate(ends_on) || ends_on < starts_on) fail("Choose a start date and an end date on or after it.");
+  if (Date.parse(ends_on) - Date.parse(starts_on) > 366 * 86400000) fail("A goal can run for a year at most.");
+  if (kind === "practice_days" && target > Math.round((Date.parse(ends_on) - Date.parse(starts_on)) / 86400000) + 1) fail("There aren't that many days between the dates.");
+  if (kind === "daily_minutes" && target > 600) fail("Daily minutes can be 600 at most.");
+  const [sType, sVal] = scope.split(":");
+  const category = sType === "cat" && isCategory(sVal) ? sVal : null;
+  const ex = sType === "ex" && isExercise(sVal) ? sVal : null;
+  const db = await createClient();
+  if (student_id) {
+    const { data: st } = await db.from("students").select("level, full_name").eq("id", student_id).maybeSingle();
+    if (!st) fail("That student wasn't found.");
+    if (st.level !== "advanced") fail(`Personal goals are for the Advanced batch. ${st.full_name} is ${LEVEL_LABEL[st.level as Level]}; set a batch goal instead, or move them up.`);
+  }
+  const { error } = await db.from("goals").insert({
+    level, student_id, kind, target, category, exercise: ex, starts_on, ends_on,
+    title: str(form, "title").slice(0, 120) || null, note: str(form, "note").slice(0, 500) || null, created_by: me.userId,
+  });
+  const scopeText = ex ? exercise(ex).label : category ? CATEGORY_LABEL[category] : "";
+  done(back, error ? `Couldn't add the goal: ${error.message}` : `Goal set${level ? ` for the ${LEVEL_LABEL[level]} batch` : ""}${scopeText ? ` (${scopeText})` : ""}.`, error ? "error" : "ok");
+}
+
+export async function deleteGoal(form: FormData) {
+  await requireAdmin();
+  const back = backTo(form, "/admin/goals");
+  const { error } = await (await createClient()).from("goals").delete().eq("id", str(form, "id"));
+  done(back, error ? `Couldn't remove the goal: ${error.message}` : "Goal removed.", error ? "error" : "ok");
 }

@@ -9,6 +9,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
     { href: "/student", label: "My riyaz" },
     { href: "/student/practice", label: "Practise" },
     { href: "/student/history", label: "My log" },
+    { href: "/student/leaderboard", label: "Leaderboard" },
     ...(v?.isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
   ];
   return (

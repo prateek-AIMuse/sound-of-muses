@@ -6,6 +6,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const links = [
     { href: "/admin", label: "Overview" },
     { href: "/admin/students", label: "Students" },
+    { href: "/admin/plans", label: "Plans" },
+    { href: "/admin/goals", label: "Goals" },
+    { href: "/admin/leaderboards", label: "Leaderboards" },
     { href: "/admin/settings", label: "Star targets" },
     { href: "/admin/teachers", label: "Teachers" },
     ...(v.students.some((s) => !s.archived_at) ? [{ href: "/student", label: "My riyaz" }] : []),

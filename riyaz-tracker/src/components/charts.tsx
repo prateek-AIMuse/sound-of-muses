@@ -1,5 +1,5 @@
 import { Stars } from "./brand";
-import { CATEGORIES, CATEGORY_INFO, type Category } from "@/lib/categories";
+import { CATEGORIES, CATEGORY_LABEL, type Category } from "@/lib/categories";
 import { formatMinutes, pct } from "@/lib/format";
 import type { WeekProgress } from "@/lib/stars";
 import { formatDate, formatWeek } from "@/lib/week";
@@ -11,9 +11,9 @@ export function CategoryBreakdown({ totals, title }: { totals: Record<Category, 
     <figure className="stack" style={{ margin: 0 }}>
       <figcaption className="spread"><b>{title}</b><span className="muted num">{formatMinutes(sum)}</span></figcaption>
       {sum > 0 ? (
-        <div className="catbar" role="img" aria-label={`${title}: ` + CATEGORIES.map((c) => `${CATEGORY_INFO[c].label} ${pct(totals[c], sum)}%`).join(", ")}>
+        <div className="catbar" role="img" aria-label={`${title}: ` + CATEGORIES.map((c) => `${CATEGORY_LABEL[c]} ${pct(totals[c], sum)}%`).join(", ")}>
           {CATEGORIES.filter((c) => totals[c] > 0).map((c) => (
-            <span key={c} style={{ flex: totals[c], background: `var(--cat-${c})` }} title={`${CATEGORY_INFO[c].label}: ${formatMinutes(totals[c])} (${pct(totals[c], sum)}%)`} />
+            <span key={c} style={{ flex: totals[c], background: `var(--cat-${c})` }} title={`${CATEGORY_LABEL[c]}: ${formatMinutes(totals[c])} (${pct(totals[c], sum)}%)`} />
           ))}
         </div>
       ) : <p className="muted small">No practice in this period.</p>}
@@ -21,7 +21,7 @@ export function CategoryBreakdown({ totals, title }: { totals: Record<Category, 
         {CATEGORIES.map((c) => (
           <li key={c}>
             <span className="dot" style={{ background: `var(--cat-${c})`, width: 14, height: 14 }} aria-hidden="true" />
-            <span>{CATEGORY_INFO[c].label}</span>
+            <span>{CATEGORY_LABEL[c]}</span>
             <span className="v">{formatMinutes(totals[c])}</span>
             <span className="p">{pct(totals[c], sum)}%</span>
           </li>

@@ -32,7 +32,7 @@ async function addStudent(name: string, email: string, user_id: string | null, e
 }
 const session = (student_id: string, extra: object = {}) => ({
   student_id, source: "manual", practice_date: today,
-  activities: [{ category: "warmup", seconds: 300 }, { category: "seven_notes", seconds: 600, detail: "Sa Re Ga Ma Pa Dha Ni" }, { category: "alankars", seconds: 900 }],
+  activities: [{ exercise: "om_riyaaz", seconds: 300 }, { exercise: "seven_notes", seconds: 600, detail: "Sa Re Ga Ma Pa Dha Ni" }, { exercise: "alankars", seconds: 900 }],
   ...extra,
 });
 
@@ -63,6 +63,59 @@ test("a session saves with its activities and a derived total", async () => {
   assert.equal(data!.practice_activities.length, 3);
   assert.equal(data!.practice_activities.reduce((a: number, x: { seconds: number }) => a + x.seconds, 0), 1800);
   assert.equal(data!.tanpura_scale, "Csharp");
+  assert.deepEqual(new Set(data!.practice_activities.map((a: { category: string }) => a.category)), new Set(["warmup"]));
+});
+
+test("an exercise sets its own category; unknown exercises and mismatches are refused", async () => {
+  const { data: id, error } = await asha.db.rpc("save_practice_session", { p: session(ashaStu.id, { activities: [{ category: "song", exercise: "taan_with_tabla", seconds: 60 }, { category: "bandish", seconds: 60 }] }) });
+  assert.ifError(error);
+  const { data } = await svc.from("practice_activities").select("category, exercise").eq("session_id", id).order("position");
+  assert.deepEqual(data, [{ category: "taan", exercise: "taan_with_tabla" }, { category: "bandish", exercise: null }]);
+  const bad = await asha.db.rpc("save_practice_session", { p: session(ashaStu.id, { activities: [{ exercise: "tap_dance", seconds: 60 }] }) });
+  assert.ok(bad.error);
+  const mismatch = await svc.from("practice_activities").update({ category: "song" }).eq("session_id", id).eq("exercise", "taan_with_tabla");
+  assert.ok(mismatch.error);
+  const twice = await asha.db.rpc("save_practice_session", { p: session(ashaStu.id, { activities: [{ exercise: "sthayi", seconds: 60 }, { exercise: "sthayi", seconds: 60 }] }) });
+  assert.ok(twice.error, "an exercise appears once per session");
+});
+
+test("plans: everyone signed in reads level plans; only teachers change them", async () => {
+  const { data } = await asha.db.from("level_exercises").select("level, exercise").eq("level", "beginner");
+  assert.ok(data!.length >= 1);
+  const ins = await asha.db.from("level_exercises").insert({ level: "beginner", exercise: "taan_with_tabla" });
+  assert.ok(ins.error);
+  await svc.from("student_exercises").insert({ student_id: raviStu.id, exercise: "karaoke" });
+  const own = await asha.db.from("student_exercises").select("exercise").eq("student_id", raviStu.id);
+  assert.deepEqual(own.data, [], "another student's custom plan is private");
+  const self = await asha.db.from("student_exercises").insert({ student_id: ashaStu.id, exercise: "karaoke" });
+  assert.ok(self.error, "students can't add exercises to their own plan");
+  const ok = await admin.db.from("student_exercises").insert({ student_id: ashaStu.id, exercise: "karaoke" });
+  assert.ifError(ok.error);
+});
+
+test("goals: students see their batch's and their own; personal goals are for Advanced students", async () => {
+  const dates = { starts_on: today, ends_on: addDays(today, 30) };
+  await svc.from("students").update({ level: "intermediate" }).eq("id", raviStu.id);
+  const batch = await admin.db.from("goals").insert({ level: "beginner", kind: "daily_minutes", target: 15, ...dates }).select("id").single();
+  assert.ifError(batch.error);
+  const other = await admin.db.from("goals").insert({ level: "intermediate", kind: "total_minutes", target: 300, ...dates }).select("id").single();
+  assert.ifError(other.error);
+  const notAdvanced = await admin.db.from("goals").insert({ student_id: ashaStu.id, kind: "practice_days", target: 10, ...dates });
+  assert.ok(notAdvanced.error, "Asha is a beginner");
+  await svc.from("students").update({ level: "advanced" }).eq("id", ashaSibling.id);
+  const personal = await admin.db.from("goals").insert({ student_id: ashaSibling.id, kind: "practice_days", target: 10, ...dates }).select("id").single();
+  assert.ifError(personal.error);
+  const seen = await asha.db.from("goals").select("id");
+  const ids = new Set(seen.data!.map((g) => g.id));
+  assert.ok(ids.has(batch.data!.id) && ids.has(personal.data!.id), "own batch and own personal goals");
+  assert.ok(!ids.has(other.data!.id), "not another batch's goals");
+  const raviSees = await ravi.db.from("goals").select("id");
+  assert.ok(!raviSees.data!.some((g) => g.id === personal.data!.id || g.id === batch.data!.id));
+  const sneaky = await asha.db.from("goals").insert({ level: "beginner", kind: "daily_minutes", target: 1, ...dates });
+  assert.ok(sneaky.error, "students can't set goals");
+  const range = await admin.db.from("goals").insert({ level: "beginner", kind: "daily_minutes", target: 1, starts_on: today, ends_on: addDays(today, 400) });
+  assert.ok(range.error, "a year at most");
+  await svc.from("goals").delete().in("id", [batch.data!.id, other.data!.id, personal.data!.id]);
 });
 
 test("a retried Finish saves the session only once", async () => {
@@ -133,7 +186,7 @@ test("future dates are refused, today is fine", async () => {
 
 test("a correction replaces the activities", async () => {
   const { data: id } = await asha.db.rpc("save_practice_session", { p: session(ashaSibling.id) });
-  const { error } = await asha.db.rpc("save_practice_session", { p: { id, student_id: ashaSibling.id, practice_date: addDays(today, -1), activities: [{ category: "song", seconds: 120, detail: "Lag jaa gale" }] } });
+  const { error } = await asha.db.rpc("save_practice_session", { p: { id, student_id: ashaSibling.id, practice_date: addDays(today, -1), activities: [{ exercise: "karaoke", seconds: 120, detail: "Lag jaa gale" }] } });
   assert.ifError(error);
   const { data } = await asha.db.from("practice_sessions").select("practice_date, edited_at, practice_activities(category, seconds)").eq("id", id).single();
   assert.equal(data!.practice_date, addDays(today, -1));
@@ -169,9 +222,11 @@ test("nobody can create a login through the public API: only the server can", as
 test("a student can't make themselves a teacher or change their own login details", async () => {
   const { error } = await asha.db.from("admins").insert({ user_id: asha.uid, username: `asha${run}`, full_name: "Asha" });
   assert.ok(error);
-  await asha.db.from("students").update({ username: "hijack", user_id: ravi.uid }).eq("id", ashaStu.id);
-  const { data } = await svc.from("students").select("username, user_id").eq("id", ashaStu.id).single();
+  await asha.db.from("students").update({ username: "hijack", user_id: ravi.uid, level: "advanced", custom_plan: true }).eq("id", ashaStu.id);
+  const { data } = await svc.from("students").select("username, user_id, level, custom_plan").eq("id", ashaStu.id).single();
   assert.equal(data!.user_id, asha.uid);
+  assert.equal(data!.level, "beginner", "students can't change their own level");
+  assert.equal(data!.custom_plan, false);
   assert.notEqual(data!.username, "hijack");
 });
 

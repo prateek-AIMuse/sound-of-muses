@@ -9,6 +9,12 @@ import { targetForWeek, weekProgress } from "@/lib/stars";
 import { createClient } from "@/lib/supabase/server";
 import { sessionSeconds } from "@/lib/types";
 import { addDays, formatWeek, todayIst, weekStart } from "@/lib/week";
+import { BadgeGrid, GoalCard, LevelPill } from "@/components/gamify";
+import { badgesFor } from "@/lib/badges";
+import { loadBoards } from "@/lib/boards-data";
+import { GOAL_SELECT, goalProgress, type Goal } from "@/lib/goals";
+import { MEDAL } from "@/lib/leaderboard";
+import { planFor } from "@/lib/plans";
 import { switchStudent } from "./actions";
 
 export const metadata: Metadata = { title: "My riyaz | Riyaz Tracker" };
@@ -20,7 +26,17 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const today = todayIst();
   const monday = weekStart(today);
   const from = addDays(monday, -7 * 7);
-  const [targets, sessions] = await Promise.all([getTargets(db), getSessions(db, { from, studentIds: [student.id] })]);
+  const [targets, allSessions, plan, goalRows, boards] = await Promise.all([
+    getTargets(db), getSessions(db, { studentIds: [student.id] }), planFor(db, student),
+    db.from("goals").select(GOAL_SELECT).or(`student_id.eq.${student.id},level.eq.${student.level}`).order("ends_on"),
+    loadBoards(student.level, "week", today, { includeDemo: student.is_demo }),
+  ]);
+  const sessions = allSessions.filter((s) => s.practice_date >= from);
+  const goals = ((goalRows.data ?? []) as Goal[]).map((g) => ({ g, p: goalProgress(g, allSessions, today) }));
+  const current = goals.filter(({ p }) => p.status === "active" || p.status === "upcoming");
+  const achieved = goals.filter(({ p }) => p.status === "achieved").sort((a, b) => b.g.ends_on.localeCompare(a.g.ends_on));
+  const badges = badgesFor(allSessions, plan, targets, today);
+  const places = boards.boards.flatMap((b) => b.rows.filter((r) => r.student.id === student.id && r.rank <= 3).map((r) => ({ b, rank: r.rank })));
   const entries = sessions.map((s) => ({ practice_date: s.practice_date, seconds: sessionSeconds(s) }));
   const week = weekProgress(entries, monday, targetForWeek(targets, monday));
   const thisWeek = sessions.filter((s) => s.practice_date >= monday);
@@ -33,6 +49,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
       <section className="stack-sm">
         <p className="eyebrow">Namaste</p>
         <h1>{student.full_name}</h1>
+        <p className="row"><LevelPill level={student.level} /><span className="muted small">{plan.length} exercise{plan.length === 1 ? "" : "s"} in your practice plan</span></p>
         {siblings.length > 1 && (
           <form action={switchStudent} className="student-switch" aria-label="Switch student">
             {siblings.map((s) => (
@@ -60,6 +77,27 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             : <p className="muted card">Nothing logged yet this week. Start a riyaz, or log practice you did earlier.</p>}
         </section>
       </div>
+
+      {(current.length > 0 || achieved.length > 0) && (
+        <section className="stack" aria-labelledby="goals-title">
+          <h2 id="goals-title">My goals</h2>
+          {current.length > 0 && <div className="goals">{current.map(({ g, p }) => <GoalCard key={g.id} goal={g} progress={p} who={g.level ? "Batch goal" : "Personal goal"} />)}</div>}
+          {achieved.length > 0 && (
+            <div className="stack-sm" data-testid="achieved-goals">
+              <h3>🏅 Goals I&apos;ve achieved</h3>
+              <div className="goals">{achieved.map(({ g, p }) => <GoalCard key={g.id} goal={g} progress={p} who={g.level ? "Batch goal" : "Personal goal"} />)}</div>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="stack" aria-labelledby="recog-title">
+        <div className="spread"><h2 id="recog-title">Recognition</h2><Link href="/student/leaderboard">Leaderboard →</Link></div>
+        {places.length > 0
+          ? <div className="podium">{places.map(({ b, rank }) => <span key={b.id} className="chip">{MEDAL[rank - 1]} {b.title} <span className="muted small">this week</span></span>)}</div>
+          : <p className="muted small">Practise this week to get on your batch&apos;s leaderboards: warm-up, swara practice, consistency, variety and more.</p>}
+        <BadgeGrid badges={badges} />
+      </section>
 
       <section className="stack" aria-labelledby="earlier">
         <div className="spread"><h2 id="earlier">Earlier weeks</h2><Link href="/student/history">Full log</Link></div>

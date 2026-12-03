@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTanpura } from "@/components/tanpura";
-import { CATEGORIES, CATEGORY_INFO, type Category } from "@/lib/categories";
+import { CATEGORIES, CATEGORY_LABEL, exercise, type ExerciseId } from "@/lib/categories";
 import { formatClock } from "@/lib/format";
 import { scaleName } from "@/lib/scales";
 import * as T from "@/lib/timer";
@@ -11,7 +11,7 @@ import { formatDay } from "@/lib/week";
 import { savePractice } from "../actions";
 
 const KEY = (studentId: string) => `riyaz-live:${studentId}`;
-const color = (c: Category) => ({ "--c": `var(--cat-${c})` }) as React.CSSProperties;
+const color = (e: ExerciseId) => ({ "--c": `var(--cat-${exercise(e).category})` }) as React.CSSProperties;
 
 function load(studentId: string): T.LiveSession | null {
   try { const s = T.restore(localStorage.getItem(KEY(studentId))); return s?.studentId === studentId ? s : null; } catch { return null; }
@@ -21,13 +21,13 @@ function store(s: T.LiveSession | null, studentId: string) {
 }
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
 
-export function LivePractice({ studentId, studentName }: { studentId: string; studentName: string }) {
+export function LivePractice({ studentId, studentName, plan }: { studentId: string; studentName: string; plan: ExerciseId[] }) {
   const router = useRouter();
   const tanpura = useTanpura();
   const [s, setS] = useState<T.LiveSession | null>(null);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [first, setFirst] = useState<Category>("warmup");
+  const [first, setFirst] = useState<ExerciseId | null>(plan[0] ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const wake = useRef<{ release: () => Promise<void> } | null>(null);
@@ -75,19 +75,14 @@ export function LivePractice({ studentId, studentName }: { studentId: string; st
   if (!ready) return <p className="muted">Loading…</p>;
 
   if (!s) {
+    if (!plan.length) return <p className="notice notice-info">Your teacher hasn&apos;t assigned any riyaz exercises to you yet. Ask them to set up your practice plan.</p>;
     return (
       <div className="practice">
         <section className="card stack">
           <h2>What will you start with?</h2>
-          <p className="muted">You can switch category at any time. Time counts only for the category you&apos;re on.</p>
-          <div className="cat-grid" role="group" aria-label="First category">
-            {CATEGORIES.map((c) => (
-              <button key={c} type="button" className="cat-btn" style={color(c)} aria-pressed={first === c} onClick={() => setFirst(c)}>
-                <span className="n">{CATEGORY_INFO[c].label}</span>
-              </button>
-            ))}
-          </div>
-          <button type="button" className="btn btn-xl btn-block" onClick={() => { const n = T.startSession(studentId, first, Date.now(), uuid()); store(n, studentId); setS(n); setNow(Date.now()); }}>
+          <p className="muted">These are the exercises your teacher assigned. You can switch at any time; time counts only for the exercise you&apos;re on.</p>
+          <ExerciseGrid plan={plan} label="First exercise" pressed={(e) => first === e} onPick={setFirst} />
+          <button type="button" className="btn btn-xl btn-block" disabled={!first} onClick={() => { if (!first) return; const n = T.startSession(studentId, first, Date.now(), uuid()); store(n, studentId); setS(n); setNow(Date.now()); }}>
             ▶ Start
           </button>
           <p className="muted small">Practising as {studentName}. The tanpura below plays separately: start it whenever you like.</p>
@@ -97,9 +92,11 @@ export function LivePractice({ studentId, studentName }: { studentId: string; st
   }
 
   const totals = T.totals(s, now);
+  /* The plan, plus anything already timed in this session (if the plan changed mid-session) */
+  const sessionPlan = [...new Set<ExerciseId>([...plan, ...(Object.keys(totals) as ExerciseId[]), s.active])];
   const total = T.totalMs(s, now);
   const active = s.active;
-  const setDetail = (c: Category, field: "detail" | "raag", value: string) =>
+  const setDetail = (c: ExerciseId, field: "detail" | "raag", value: string) =>
     update((x) => ({ ...x, details: { ...x.details, [c]: { ...x.details[c], [field]: value } } }));
 
   if (s.status === "finished") {
@@ -122,9 +119,9 @@ export function LivePractice({ studentId, studentName }: { studentId: string; st
           {acts.length === 0 && <p className="notice notice-info">No time was recorded. Go back to the timer, or discard this session.</p>}
           <div>
             {acts.map((a) => (
-              <div key={a.category} className="review-row">
-                <div className="spread"><b><span className="dot" style={{ background: `var(--cat-${a.category})` }} /> {CATEGORY_INFO[a.category].label}</b><span className="num">{formatClock(totals[a.category])}</span></div>
-                <DetailFields c={a.category} s={s} setDetail={setDetail} />
+              <div key={a.exercise} className="review-row">
+                <div className="spread"><b><span className="dot" style={{ background: `var(--cat-${a.category})` }} /> {CATEGORY_LABEL[a.category]} · {exercise(a.exercise).label}</b><span className="num">{formatClock(totals[a.exercise] ?? 0)}</span></div>
+                <DetailFields c={a.exercise} s={s} setDetail={setDetail} />
               </div>
             ))}
           </div>
@@ -151,10 +148,10 @@ export function LivePractice({ studentId, studentName }: { studentId: string; st
           <span className="muted small">Started {new Date(s.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
         </div>
         <div className="clock" role="timer" aria-label="Session time" data-testid="session-clock">{formatClock(total)}</div>
-        <div className="active-cat" style={{ boxShadow: `inset 0 6px 0 var(--cat-${active})` }}>
-          <span className="small" style={{ opacity: 0.9 }}>{s.status === "paused" ? "Resumes with" : "Now practising"}</span>
-          <span className="name" data-testid="active-category">{CATEGORY_INFO[active].label}</span>
-          <span className="time num" data-testid="active-time">{formatClock(totals[active])}</span>
+        <div className="active-cat" style={{ boxShadow: `inset 0 6px 0 var(--cat-${exercise(active).category})` }}>
+          <span className="small" style={{ opacity: 0.9 }}>{s.status === "paused" ? "Resumes with" : "Now practising"} · {CATEGORY_LABEL[exercise(active).category]}</span>
+          <span className="name" data-testid="active-category">{exercise(active).label}</span>
+          <span className="time num" data-testid="active-time">{formatClock(totals[active] ?? 0)}</span>
         </div>
         <div className="controls">
           {s.status === "running"
@@ -165,17 +162,10 @@ export function LivePractice({ studentId, studentName }: { studentId: string; st
       </section>
 
       <section className="card stack" aria-labelledby="switch-title">
-        <h2 id="switch-title">Switch category</h2>
-        <div className="cat-grid" role="group" aria-labelledby="switch-title">
-          {CATEGORIES.map((c) => (
-            <button key={c} type="button" className="cat-btn" style={color(c)} aria-pressed={active === c} onClick={() => update((x) => T.switchCategory(x, c, Date.now()))} data-testid={`cat-${c}`}>
-              <span className="n">{CATEGORY_INFO[c].label}</span>
-              <span className="t">{formatClock(totals[c])}</span>
-            </button>
-          ))}
-        </div>
+        <h2 id="switch-title">Switch exercise</h2>
+        <ExerciseGrid plan={sessionPlan} label="Switch exercise" pressed={(e) => active === e} onPick={(e) => update((x) => T.switchExercise(x, e, Date.now()))} time={(e) => formatClock(totals[e] ?? 0)} />
         <details>
-          <summary className="link-btn" style={{ textDecoration: "none" }}>Add details for {CATEGORY_INFO[active].label} (optional)</summary>
+          <summary className="link-btn" style={{ textDecoration: "none" }}>Add details for {exercise(active).label} (optional)</summary>
           <div style={{ paddingTop: 10 }}><DetailFields c={active} s={s} setDetail={setDetail} /></div>
         </details>
       </section>
@@ -183,8 +173,33 @@ export function LivePractice({ studentId, studentName }: { studentId: string; st
   );
 }
 
-function DetailFields({ c, s, setDetail }: { c: Category; s: T.LiveSession; setDetail: (c: Category, f: "detail" | "raag", v: string) => void }) {
-  const info = CATEGORY_INFO[c];
+/* Exercise buttons grouped under their category */
+function ExerciseGrid({ plan, label, pressed, onPick, time }: { plan: ExerciseId[]; label: string; pressed: (e: ExerciseId) => boolean; onPick: (e: ExerciseId) => void; time?: (e: ExerciseId) => string }) {
+  return (
+    <div className="ex-groups" role="group" aria-label={label}>
+      {CATEGORIES.map((c) => {
+        const list = plan.filter((e) => exercise(e).category === c);
+        if (!list.length) return null;
+        return (
+          <div key={c} className="ex-group">
+            <h3 className="ex-cat"><span className="dot" style={{ background: `var(--cat-${c})` }} aria-hidden="true" /> {CATEGORY_LABEL[c]}</h3>
+            <div className="cat-grid">
+              {list.map((e) => (
+                <button key={e} type="button" className="cat-btn" style={color(e)} aria-pressed={pressed(e)} onClick={() => onPick(e)} data-testid={`ex-${e}`}>
+                  <span className="n">{exercise(e).label}</span>
+                  {time && <span className="t">{time(e)}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DetailFields({ c, s, setDetail }: { c: ExerciseId; s: T.LiveSession; setDetail: (c: ExerciseId, f: "detail" | "raag", v: string) => void }) {
+  const info = exercise(c);
   return (
     <div className={info.hasRaag ? "form-row form-row-2" : "form-row"}>
       <div className="field">

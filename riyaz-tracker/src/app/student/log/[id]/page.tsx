@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/auth";
+import { planFor } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { SESSION_SELECT, type Session } from "@/lib/types";
 import { formatDay, todayIst } from "@/lib/week";
@@ -27,7 +28,7 @@ export default async function EditLog({ params }: { params: Promise<{ id: string
         <h1>Correct practice</h1>
         <p className="muted">{formatDay(session.practice_date)}. Saving updates your weekly totals and stars.</p>
       </div>
-      <ManualForm studentId={owner.id} today={todayIst()} session={session} />
+      <ManualForm studentId={owner.id} today={todayIst()} plan={await planFor(db, owner)} session={session} />
       <form action={deletePractice} className="card row">
         <input type="hidden" name="id" value={session.id} />
         <label className="row small"><input type="checkbox" required /> Delete this practice entry</label>

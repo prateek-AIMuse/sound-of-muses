@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CATEGORY_INFO, byCategoryOrder } from "@/lib/categories";
+import { activityLabel, byActivityOrder, slotOf } from "@/lib/categories";
 import { formatMinutes } from "@/lib/format";
 import { scaleName } from "@/lib/scales";
 import type { WeekProgress } from "@/lib/stars";
@@ -49,7 +49,7 @@ export function WeekCard({ p, today, title = "This week" }: { p: WeekProgress; t
 }
 
 export function SessionItem({ s, edit = true }: { s: Session; edit?: boolean }) {
-  const acts = [...s.practice_activities].sort(byCategoryOrder);
+  const acts = [...s.practice_activities].sort(byActivityOrder);
   return (
     <li className="session-item">
       <div className="spread">
@@ -61,9 +61,9 @@ export function SessionItem({ s, edit = true }: { s: Session; edit?: boolean }) 
       </div>
       <div className="acts">
         {acts.map((a) => (
-          <span key={a.category} className="chip">
+          <span key={slotOf(a)} className="chip">
             <span className="dot" style={{ background: `var(--cat-${a.category})` }} aria-hidden="true" />
-            {CATEGORY_INFO[a.category].label} · {formatMinutes(a.seconds)}
+            {activityLabel(a)} · {formatMinutes(a.seconds)}
             {a.detail && <span className="muted">· {a.detail}{a.raag ? ` (${a.raag})` : ""}</span>}
           </span>
         ))}
