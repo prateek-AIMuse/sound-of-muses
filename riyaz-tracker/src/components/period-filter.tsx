@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { Period } from "@/lib/period";
 import { addDays, todayIst, weekStart } from "@/lib/week";
 

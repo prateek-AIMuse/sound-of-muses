@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Stars } from "@/components/brand";
 import { SessionItem } from "@/components/practice-bits";
 import { requireStudent } from "@/lib/auth";

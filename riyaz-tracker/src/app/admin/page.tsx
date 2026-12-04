@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Stars } from "@/components/brand";
 import { CategoryBreakdown } from "@/components/charts";
 import { PeriodFilter } from "@/components/period-filter";

@@ -251,6 +251,7 @@ tr.is-zero td { background: #f9ecd6; }
 .range-form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .range-form .field { width: 150px; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+button.tab { cursor: pointer; font: inherit; font-size: 0.9rem; }
 .tab { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); text-decoration: none; color: var(--ink); font-size: 0.9rem; }
 .tab[aria-current="page"] { background: var(--indigo); border-color: var(--indigo); color: #fff; }
 details.manage summary { cursor: pointer; color: var(--indigo-soft); font-weight: 600; min-height: 36px; display: flex; align-items: center; }

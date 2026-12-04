@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTanpura } from "@/components/tanpura";
 import { CATEGORIES, CATEGORY_LABEL, activityHasRaag, activityLabel, byActivityOrder, exercise, slotOf, type ActivityKey, type ExerciseId } from "@/lib/categories";
 import type { Session } from "@/lib/types";
-import { savePractice } from "../actions";
+import { newClientId, sendPractice } from "@/lib/save-practice";
 
 type Row = ActivityKey & { slot: string; minutes: string; detail: string; raag: string; origSeconds: number };
 
@@ -27,6 +27,8 @@ export function ManualForm({ studentId, today, plan, session }: { studentId: str
   const [scale, setScale] = useState(session?.tanpura_scale ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  /* One id per new entry, so pressing Save again after a lost connection never logs it twice */
+  const clientId = useRef<string | null>(null);
 
   const set = (slot: string, patch: Partial<Row>) => setRows((r) => r.map((x) => (x.slot === slot ? { ...x, ...patch } : x)));
   /* A live session keeps its exact seconds unless the minutes are changed */
@@ -42,11 +44,12 @@ export function ManualForm({ studentId, today, plan, session }: { studentId: str
     e.preventDefault();
     if (date > today) { setError("Practice can't be logged for a future date."); return; }
     setSaving(true); setError("");
-    const res = await savePractice({
-      ...(session ? { id: session.id } : {}),
+    clientId.current ??= newClientId();
+    const res = await sendPractice({
+      ...(session ? { id: session.id } : { client_id: clientId.current }),
       student_id: studentId, source: session?.source ?? "manual", practice_date: date, notes, tanpura_scale: scale || undefined,
       activities: rows.map((r) => ({ category: r.category, exercise: r.exercise, seconds: secondsOf(r), detail: r.detail, raag: r.raag })),
-    }).catch(() => ({ ok: false as const, error: "Couldn't reach the academy's server. Check your connection and try again." }));
+    });
     if (res.ok) { router.push(session ? "/student/history?ok=updated" : "/student?saved=1"); router.refresh(); }
     else { setError(res.error); setSaving(false); }
   }

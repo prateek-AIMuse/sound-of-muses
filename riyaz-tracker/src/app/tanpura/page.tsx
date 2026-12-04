@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Brand } from "@/components/brand";
 import { TanpuraProvider } from "@/components/tanpura";
 import { TanpuraStage } from "@/components/tanpura-stage";

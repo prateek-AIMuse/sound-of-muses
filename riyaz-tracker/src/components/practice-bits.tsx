@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { activityLabel, byActivityOrder, slotOf } from "@/lib/categories";
 import { formatMinutes } from "@/lib/format";
 import { scaleName } from "@/lib/scales";

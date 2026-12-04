@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { GoalCard } from "@/components/gamify";
 import { GoalForm } from "@/components/goal-form";
 import { LEVELS, LEVEL_LABEL } from "@/lib/categories";

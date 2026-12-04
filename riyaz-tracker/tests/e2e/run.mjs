@@ -223,15 +223,21 @@ try {
   await page.fill("#notes", "Komal Re felt flat");
   await page.screenshot({ path: `${SHOTS}/03-review.png`, fullPage: true });
 
-  // First save: the server saves, but the reply is lost. The retry must not save twice.
-  let dropped = false;
-  await page.route("**/student/practice", async (route) => {
-    if (route.request().method() === "POST" && !dropped) { dropped = true; await route.fetch(); return route.abort("connectionreset"); }
+  /* A bad connection: the server saves, but every reply is lost, including the automatic retries.
+     The student sees the problem, presses Save again, and it is still stored exactly once. */
+  let dropping = true, attempts = 0;
+  await page.route("**/api/practice", async (route) => {
+    if (dropping) { attempts++; await route.fetch(); return route.abort("connectionreset"); }
     return route.continue();
   });
   await page.click("button:has-text('Save practice')");
+  // This page's clock is frozen: let the retry waits pass
+  for (let i = 0; i < 20 && !(await page.locator(".notice-error").count()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(150); }
   await page.waitForSelector(".notice-error");
+  assert.equal(attempts, 3, "the save was retried automatically");
+  assert.match(await page.textContent(".notice-error"), /still here/);
   assert.equal((await sessionsFor(priya.id)).length, 1, "the first attempt reached the database");
+  dropping = false;
   await page.click("button:has-text('Save practice')");
   await page.waitForURL(/student\?saved=1/);
   const saved = await sessionsFor(priya.id);

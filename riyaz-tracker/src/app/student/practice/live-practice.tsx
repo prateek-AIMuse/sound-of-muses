@@ -8,7 +8,7 @@ import { formatClock } from "@/lib/format";
 import { scaleName } from "@/lib/scales";
 import * as T from "@/lib/timer";
 import { formatDay } from "@/lib/week";
-import { savePractice } from "../actions";
+import { newClientId, sendPractice } from "@/lib/save-practice";
 
 const KEY = (studentId: string) => `riyaz-live:${studentId}`;
 const color = (e: ExerciseId) => ({ "--c": `var(--cat-${exercise(e).category})` }) as React.CSSProperties;
@@ -19,7 +19,7 @@ function load(studentId: string): T.LiveSession | null {
 function store(s: T.LiveSession | null, studentId: string) {
   try { if (s) localStorage.setItem(KEY(studentId), JSON.stringify(s)); else localStorage.removeItem(KEY(studentId)); } catch { /* private mode */ }
 }
-const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
+const uuid = newClientId;
 
 export function LivePractice({ studentId, studentName, plan }: { studentId: string; studentName: string; plan: ExerciseId[] }) {
   const router = useRouter();
@@ -103,11 +103,11 @@ export function LivePractice({ studentId, studentName, plan }: { studentId: stri
     const acts = T.toActivities(s, now);
     const save = async () => {
       setSaving(true); setError("");
-      const res = await savePractice({
+      const res = await sendPractice({
         client_id: s.clientId, student_id: studentId, source: "live", practice_date: T.sessionDate(s),
         started_at: new Date(s.startedAt).toISOString(), ended_at: new Date(s.endedAt ?? s.startedAt).toISOString(),
         notes: s.notes, tanpura_scale: s.scale ?? undefined, activities: acts,
-      }).catch(() => ({ ok: false as const, error: "Couldn't reach the academy's server. Check your connection and press Save again: it won't be saved twice." }));
+      });
       if (res.ok) { store(null, studentId); router.push("/student?saved=1"); router.refresh(); }
       else { setError(res.error); setSaving(false); }
     };

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { CATEGORIES, CATEGORY_LABEL, LEVEL_LABEL, exercisesIn, type ExerciseId, type Level } from "@/lib/categories";
 import { GOAL_STATUS_LABEL, goalDates, goalTitle, describeGoal, type Goal, type GoalProgress } from "@/lib/goals";
 import { MEDAL, shortName, type Board } from "@/lib/leaderboard";
