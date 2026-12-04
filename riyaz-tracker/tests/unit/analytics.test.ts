@@ -8,7 +8,7 @@ import { exercise, type ExerciseId } from "../../src/lib/categories";
 const MON = "2026-11-30", SUN = "2026-12-06";
 const stu = (id: string, name: string, extra: Partial<Student> = {}): Student => ({
   id, code: id.toUpperCase(), full_name: name, email: `${id}@example.com`, user_id: null, enrolled_on: "2026-01-01",
-  archived_at: null, is_demo: false, username: null, phone: null, level: "beginner", custom_plan: false, created_at: "2026-01-01T00:00:00Z", ...extra,
+  archived_at: null, is_demo: false, username: null, phone: null, whatsapp_ok: false, level: "beginner", custom_plan: false, created_at: "2026-01-01T00:00:00Z", ...extra,
 });
 let n = 0;
 const ses = (student_id: string, practice_date: string, acts: [ExerciseId, number][]): Session => ({

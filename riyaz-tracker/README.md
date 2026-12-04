@@ -133,9 +133,16 @@ names and `example.invalid` emails, and *Remove all demo data* deletes them in o
    repository secrets as the academy site.
 5. **First teacher:** `NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/add-teacher.mjs <username> "<Name>"`
    prints a temporary password. That teacher adds the others from **Teachers**.
-6. **Custom domain:** once the domain's nameservers point to Cloudflare, add it under the Worker's
+6. **WhatsApp messages (optional):** follow the steps on the teacher's **Messages** page: a Meta Business account,
+   the academy's number on the WhatsApp Cloud API, two Utility templates (`riyaz_assignment`,
+   `riyaz_week_reminder`, text in `src/lib/whatsapp.ts`), and a permanent system-user token. Then add Worker
+   variables `WHATSAPP_TOKEN` (secret) and `WHATSAPP_PHONE_NUMBER_ID`. Optional: `SITE_URL` (the link in messages),
+   `WHATSAPP_TEMPLATE_ASSIGNMENT`, `WHATSAPP_TEMPLATE_REMINDER`, `WHATSAPP_TEMPLATE_LANGUAGE` (default `en`).
+   The Worker's schedule (`custom-worker.ts`, every 15 minutes) sends what's waiting and, from 6 pm on Saturday
+   (India time), the week's reminders to students still short of three stars.
+7. **Custom domain:** once the domain's nameservers point to Cloudflare, add it under the Worker's
    Settings → Domains & Routes.
-7. Sign in as a teacher, import the roster CSV (a `name` and an `email` column) under **Students**, and tell
+8. Sign in as a teacher, import the roster CSV (a `name` and an `email` column) under **Students**, and tell
    students to create their accounts on the front page with the same name and email.
 
 ## Development and tests
@@ -152,4 +159,4 @@ npm run dev                   # http://localhost:3000
 | --- | --- |
 | `npm test` | Timer (category switching, pauses, refresh), stars (same-day sessions, targets, corrections), reports (roster per week, zero-practice students), CSV, validation |
 | `npm run test:db` | Against local Supabase: students reach only their own records, retried saves store once, no future dates, targets only for future weeks |
-| `npm run test:e2e` | In a real browser against `npm run build && npx next start` with local Supabase: landing page, teacher and student sign-in, temporary passwords, sign-up and roster linking, teachers, roster import, live practice with refresh, pause and switching, tanpura looping across category changes, lost-reply retry, manual entries, corrections, access checks, reports and exports |
+| `npm run test:e2e` | In a real browser against `npm run build && npx next start` with local Supabase: landing page, teacher and student sign-in, temporary passwords, sign-up and roster linking, teachers, roster import, live practice with refresh, pause and switching, tanpura looping across category changes, lost-reply retry, manual entries, corrections, access checks, reports and exports, WhatsApp messages (start the app with `WHATSAPP_API_BASE=http://127.0.0.1:4010 WHATSAPP_TOKEN=test WHATSAPP_PHONE_NUMBER_ID=100` to test sending against the test's stand-in for Meta's API) |

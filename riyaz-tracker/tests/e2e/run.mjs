@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import http from "node:http";
 import { createClient } from "@supabase/supabase-js";
 
 const require = createRequire(import.meta.url);
@@ -27,6 +28,23 @@ const monday = (d) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) 
 const TODAY = ist(), MON = monday(TODAY);
 
 let step = 0;
+
+/* A stand-in for Meta's WhatsApp Cloud API. Start the app with
+   WHATSAPP_API_BASE=http://127.0.0.1:4010 WHATSAPP_TOKEN=test WHATSAPP_PHONE_NUMBER_ID=100 to test sending.
+   Messages to +91 99999 99999 fail as "not on WhatsApp". */
+const wa = [];
+const waMock = http.createServer((req, res) => {
+  let b = "";
+  req.on("data", (c) => (b += c));
+  req.on("end", () => {
+    const body = JSON.parse(b || "{}");
+    wa.push({ path: req.url, auth: req.headers.authorization, to: body.to, template: body.template?.name, params: body.template?.components?.[0]?.parameters?.map((p) => p.text) ?? [] });
+    res.setHeader("content-type", "application/json");
+    if (body.to === "919999999999") { res.statusCode = 400; return res.end(JSON.stringify({ error: { message: "(#131026) Message undeliverable", code: 131026, error_data: { details: "Message undeliverable" } } })); }
+    res.end(JSON.stringify({ messaging_product: "whatsapp", contacts: [{ wa_id: body.to }], messages: [{ id: `wamid.test${wa.length}` }] }));
+  });
+});
+await new Promise((r) => waMock.listen(4010, "127.0.0.1", r));
 const ok = (msg) => console.log(`  ✓ ${++step}. ${msg}`);
 
 /* Signs in on the landing page. A temporary password leads to the "choose your own password" page. */
@@ -351,6 +369,14 @@ try {
 
   /* ---------- Levels, plans, goals and leaderboards ---------- */
   console.log("Levels, plans, goals and leaderboards");
+  // Priya agrees to WhatsApp messages, so she hears about what her teacher sets next
+  await page.goto(`${SITE}/account`);
+  await page.fill("#wa-phone", "98765 43210");
+  await page.check("#whatsapp input[name=whatsapp_ok]");
+  await page.click("#whatsapp button:has-text('Save')");
+  await page.waitForURL(/wa_ok=/);
+  assert.equal((await svc.from("students").select("whatsapp_ok").eq("id", priya.id).single()).data.whatsapp_ok, true);
+  ok("a student turns on WhatsApp messages with their number on the Account page");
   // A custom plan for one student
   await admin.goto(`${SITE}/admin/students/${priya.id}`);
   await admin.check("#plan input[name=mode][value=custom]");
@@ -409,6 +435,55 @@ try {
   assert.ok((await page.locator("[data-testid=badges] li.earned").count()) >= 2);
   await page.screenshot({ path: `${SHOTS}/14-student-goals.png`, fullPage: true });
   ok("Priya's page shows the batch goal in progress, the personal goal achieved, and her badges");
+
+  /* ---------- WhatsApp messages ---------- */
+  console.log("WhatsApp messages");
+  const { data: outbox } = await svc.from("whatsapp_outbox").select("student_id, kind, summary, status");
+  await admin.goto(`${SITE}/admin/messages`);
+  const waOn = !(await admin.locator("[data-testid=wa-setup]").count());
+  assert.equal((await fetch(`${SITE}/api/cron/messages`, { method: "POST" })).status, 401, "only the Worker's schedule may run the sender");
+  if (!waOn) {
+    assert.equal(outbox.length, 0);
+    ok("without WhatsApp set up, teachers see the setup guide and nothing is queued");
+  } else {
+    // Custom plan, new level, personal goal, batch goal; nobody else agreed, so the Beginner plan change sent nothing
+    assert.equal(outbox.length, 4);
+    assert.ok(outbox.every((m) => m.student_id === priya.id && m.kind === "assignment" && m.status === "pending"));
+    await admin.click("button:has-text('Send waiting messages now')");
+    await admin.waitForURL(/ok=/);
+    assert.match(await admin.textContent(".notice-ok"), /4 sent/);
+    assert.equal(wa.length, 1, "four changes went as one message");
+    const [m] = wa;
+    assert.equal(m.path, "/100/messages"); assert.equal(m.auth, "Bearer test");
+    assert.equal(m.to, "919876543210"); assert.equal(m.template, "riyaz_assignment");
+    assert.equal(m.params[0], "Priya");
+    for (const bit of [/practice plan, 8 exercises/, /Advanced batch/, /Warm-up wizard/, /December daily riyaz/]) assert.match(m.params[1], bit);
+    assert.ok(!/\n/.test(m.params[1]));
+    assert.match(m.params[2], /^https?:\/\//);
+    ok("Priya gets one WhatsApp message covering the four changes her teacher made");
+
+    // The Saturday reminder: one student can't be reached on WhatsApp, the other gets her week so far
+    await svc.from("students").update({ phone: "+91 99999 99999", whatsapp_ok: true }).eq("id", family[0].id);
+    await svc.from("students").update({ phone: "90000 00001", whatsapp_ok: true }).eq("id", family[1].id);
+    wa.length = 0;
+    await admin.goto(`${SITE}/admin/messages`);
+    await admin.click("button:has-text(\"Send this week's reminder now\")");
+    await admin.waitForURL(/ok=|error=/);
+    const toFamily = wa.filter((x) => x.to === "919000000001");
+    assert.equal(toFamily.length, 1); assert.equal(toFamily[0].template, "riyaz_week_reminder");
+    assert.match(toFamily[0].params[1], /^0 of \d+ practice days and 0 of \d+ minutes$/);
+    assert.ok(await admin.locator("[data-testid=messages-table] tbody tr", { hasText: "isn't on WhatsApp" }).count(), "the failure is explained");
+    await admin.screenshot({ path: `${SHOTS}/15-messages.png`, fullPage: true });
+    wa.length = 0;
+    await admin.goto(`${SITE}/admin/messages`);
+    await admin.click("button:has-text(\"Send this week's reminder now\")");
+    await admin.waitForURL(/ok=/);
+    assert.match(await admin.textContent(".notice-ok"), /Nobody needs a reminder/);
+    assert.equal(wa.length, 0, "at most one reminder a week");
+    const cron = await fetch(`${SITE}/api/cron/messages`, { method: "POST", headers: { "x-cron-key": SERVICE } });
+    assert.equal(cron.status, 200);
+    ok("the end-of-week reminder reaches students still short of their stars, once a week, and failures are explained");
+  }
 
   // Leaderboards: only her own batch, first names only
   await page.goto(`${SITE}/student/leaderboard`);
@@ -558,5 +633,6 @@ try {
   ok("a teacher adds another teacher (who must choose their own password) and resets a student's forgotten password");
   console.log(`\nAll ${step} checks passed.`);
 } finally {
+  waMock.close();
   await browser.close();
 }

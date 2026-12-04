@@ -9,6 +9,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/plans", label: "Plans" },
     { href: "/admin/goals", label: "Goals" },
     { href: "/admin/leaderboards", label: "Leaderboards" },
+    { href: "/admin/messages", label: "Messages" },
     { href: "/admin/settings", label: "Star targets" },
     { href: "/admin/teachers", label: "Teachers" },
     ...(v.students.some((s) => !s.archived_at) ? [{ href: "/student", label: "My riyaz" }] : []),

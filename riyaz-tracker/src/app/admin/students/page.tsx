@@ -6,7 +6,7 @@ import { isLevel } from "@/lib/categories";
 import { addDemoData, addStudent, importRoster, removeDemoData } from "../actions";
 import { LevelSelect, Roster, SHOW, type RosterStudent, type Show } from "./roster";
 
-const ROSTER_COLUMNS = "id, code, full_name, email, phone, level, custom_plan, is_demo, archived_at, user_id, username, enrolled_on";
+const ROSTER_COLUMNS = "id, code, full_name, email, phone, level, custom_plan, is_demo, archived_at, user_id, username, enrolled_on, whatsapp_ok";
 
 export const metadata: Metadata = { title: "Students | Riyaz Tracker" };
 

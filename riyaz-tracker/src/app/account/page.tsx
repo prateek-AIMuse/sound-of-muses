@@ -4,15 +4,16 @@ import { redirect } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { PASSWORD_HINT } from "@/lib/accounts";
 import { getViewer } from "@/lib/auth";
-import { changePassword } from "../auth/actions";
+import { changePassword, saveWhatsapp } from "../auth/actions";
 
 export const metadata: Metadata = { title: "Your account | Riyaz Tracker" };
 
-export default async function Account({ searchParams }: { searchParams: Promise<{ first?: string; saved?: string; error?: string }> }) {
-  const { saved, error } = await searchParams;
+export default async function Account({ searchParams }: { searchParams: Promise<{ first?: string; saved?: string; error?: string; wa_ok?: string; wa_error?: string }> }) {
+  const { saved, error, wa_ok, wa_error } = await searchParams;
   const v = await getViewer();
   if (!v) redirect("/?next=/account");
   const home = v.isAdmin ? "/admin" : "/student";
+  const me = v.students.find((s) => !s.archived_at);
 
   return (
     <main className="auth">
@@ -33,6 +34,17 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             <div className="field"><label htmlFor="password">New password</label><input id="password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required autoFocus /><span className="hint">{PASSWORD_HINT}</span></div>
             <div className="field"><label htmlFor="confirm">New password again</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></div>
             <button className="btn btn-block" type="submit">Save password</button>
+          </form>
+        )}
+        {me && !v.mustChangePassword && (
+          <form action={saveWhatsapp} className="card stack" id="whatsapp">
+            <h2>WhatsApp messages</h2>
+            <p className="muted small">Get a message when your teacher sets new riyaz (goals, exercises or a new level), and a reminder on Saturday evening if your week&apos;s stars aren&apos;t all in yet.</p>
+            {wa_ok && <p className="notice notice-ok" role="status">{wa_ok}</p>}
+            {wa_error && <p className="notice notice-error" role="alert">{wa_error}</p>}
+            <div className="field"><label htmlFor="wa-phone">WhatsApp number</label><input id="wa-phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" defaultValue={me.phone ?? ""} maxLength={30} placeholder="e.g. +91 98765 43210" /></div>
+            <label className="check"><input type="checkbox" name="whatsapp_ok" defaultChecked={me.whatsapp_ok} /> <span>Send me riyaz messages on WhatsApp</span></label>
+            <button className="btn btn-ghost btn-block" type="submit">Save</button>
           </form>
         )}
         <div className="row" style={{ justifyContent: "center" }}>

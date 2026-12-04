@@ -1,11 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { authErrorMessage, loginEmail, normName, normUsername, passwordProblem, signupProblem } from "@/lib/accounts";
+import { authErrorMessage, loginEmail, normName, normUsername, passwordProblem, phoneProblem, signupProblem } from "@/lib/accounts";
 import { getViewer } from "@/lib/auth";
 import { supabaseConfigured } from "@/lib/env";
 import { createLogin, deleteLogin } from "@/lib/logins";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { waNumber } from "@/lib/whatsapp";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "");
@@ -45,6 +46,7 @@ export async function signUp(form: FormData) {
     firstName: normName(form.get("first_name")), lastName: normName(form.get("last_name")),
     email: str(form, "email").toLowerCase(), phone: normName(form.get("phone")),
     username: normUsername(form.get("username")), password: String(form.get("password") ?? ""), confirm: String(form.get("confirm") ?? ""),
+    whatsapp: form.get("whatsapp_ok") === "on" ? "1" : "",
   };
   const back = (error: string): never => {
     const { password: _p, confirm: _c, ...keep } = input;
@@ -54,6 +56,7 @@ export async function signUp(form: FormData) {
   if (!supabaseConfigured()) back("Sign-up isn't set up yet.");
   const problem = signupProblem(input);
   if (problem) back(problem);
+  if (input.whatsapp && !waNumber(input.phone)) back("Enter your WhatsApp number with its country code (e.g. +91 98765 43210), or untick WhatsApp messages.");
 
   const login = await createLogin(input.username, input.password, false);
   if (login.error !== undefined) back(login.error);
@@ -64,7 +67,7 @@ export async function signUp(form: FormData) {
   const { data: waiting } = await svc.from("students").select("id, full_name").eq("email", input.email)
     .is("user_id", null).is("archived_at", null).eq("is_demo", false);
   const match = (waiting ?? []).find((s) => s.full_name.toLowerCase() === full_name.toLowerCase());
-  const fields = { user_id: userId, username: input.username, phone: input.phone || null };
+  const fields = { user_id: userId, username: input.username, phone: input.phone || null, whatsapp_ok: !!input.whatsapp };
   const { error } = match
     ? await svc.from("students").update(fields).eq("id", match.id)
     : await svc.from("students").insert({ ...fields, full_name, email: input.email });
@@ -92,4 +95,21 @@ export async function changePassword(form: FormData) {
   if (error) back(/different/i.test(error.message) ? "Choose a password different from the temporary one." : authErrorMessage(error.message));
   await supabase.auth.refreshSession(); // a fresh token without the "temporary password" flag
   redirect("/account?saved=1");
+}
+
+/* A student turns WhatsApp messages on or off, and sets the number. Applies to every student on this login
+   (siblings sharing a login usually share a phone). */
+export async function saveWhatsapp(form: FormData) {
+  const v = await getViewer();
+  if (!v) redirect("/");
+  const phone = normName(form.get("phone")), on = form.get("whatsapp_ok") === "on";
+  const back = (k: "wa_ok" | "wa_error", msg: string): never => redirect(`/account?${new URLSearchParams({ [k]: msg })}#whatsapp`);
+  const bad = phoneProblem(phone);
+  if (bad) back("wa_error", bad);
+  if (on && !waNumber(phone)) back("wa_error", "Enter your WhatsApp number with its country code (e.g. +91 98765 43210).");
+  const ids = v.students.map((s) => s.id);
+  if (!ids.length) back("wa_error", "Only students get WhatsApp messages.");
+  const { error } = await createAdminClient().from("students").update({ phone: phone || null, whatsapp_ok: on }).in("id", ids).eq("user_id", v.userId);
+  if (error) back("wa_error", `Couldn't save: ${error.message}`);
+  back("wa_ok", on ? "WhatsApp messages are on." : "WhatsApp messages are off.");
 }

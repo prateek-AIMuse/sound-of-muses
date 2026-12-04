@@ -3,7 +3,8 @@
   // Its own Worker, so the tracker gets its own address: https://riyaz-tracker.<subdomain>.workers.dev
   // (or a custom domain such as riyaz.soundofmusesacademy.com, added in the dashboard).
   "name": "riyaz-tracker",
-  "main": ".open-next/worker.js",
+  // The app plus a schedule for WhatsApp messages (custom-worker.ts)
+  "main": "custom-worker.ts",
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -15,6 +16,8 @@
   // running far away (visitors in India are often served from Europe) made every sign-in slow.
   "placement": { "mode": "targeted", "region": "aws:ap-south-1" },
   // Keep plain-text variables added in the dashboard (such as ADMIN_EMAILS) across deploys.
-  "keep_vars": true
+  "keep_vars": true,
+  // Every 15 minutes: send waiting WhatsApp messages; on Saturday evening (India time), the week's reminders
+  "triggers": { "crons": ["*/15 * * * *"] }
   // Secrets are set with `npx wrangler secret put NAME` or in the dashboard, never in this file.
 }

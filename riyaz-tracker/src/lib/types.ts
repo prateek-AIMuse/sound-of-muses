@@ -11,6 +11,7 @@ export type Student = {
   is_demo: boolean;
   username: string | null;    // set once the student has a login
   phone: string | null;
+  whatsapp_ok: boolean;        // agreed to WhatsApp messages on that number
   level: Level;
   custom_plan: boolean;        // true: their own exercises, not their level's plan
   created_at: string;

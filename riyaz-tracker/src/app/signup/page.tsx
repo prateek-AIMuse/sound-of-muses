@@ -8,7 +8,7 @@ import { signUp } from "../auth/actions";
 
 export const metadata: Metadata = { title: "Create a student account | Riyaz Tracker" };
 
-type Params = { error?: string; firstName?: string; lastName?: string; email?: string; phone?: string; username?: string };
+type Params = { error?: string; firstName?: string; lastName?: string; email?: string; phone?: string; username?: string; whatsapp?: string };
 
 export default async function Signup({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
@@ -30,7 +30,8 @@ export default async function Signup({ searchParams }: { searchParams: Promise<P
             <div className="field"><label htmlFor="last_name">Last name</label><input id="last_name" name="last_name" autoComplete="family-name" defaultValue={p.lastName} required maxLength={60} /></div>
           </div>
           <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" inputMode="email" defaultValue={p.email} required /><span className="hint">So your teacher can reach you. We never email you from here.</span></div>
-          <div className="field"><label htmlFor="phone">Phone <span className="muted">(optional)</span></label><input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" defaultValue={p.phone} maxLength={30} /></div>
+          <div className="field"><label htmlFor="phone">WhatsApp number <span className="muted">(optional)</span></label><input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" defaultValue={p.phone} maxLength={30} placeholder="e.g. 98765 43210" /></div>
+          <label className="check"><input type="checkbox" name="whatsapp_ok" defaultChecked={p.whatsapp === "1"} /> <span>Send me WhatsApp messages when my teacher sets new riyaz, and a reminder before the week ends</span></label>
           <hr className="rule" />
           <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={p.username} required maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}" /><span className="hint">{USERNAME_HINT} You&apos;ll use it to sign in.</span></div>
           <div className="form-row form-row-2">

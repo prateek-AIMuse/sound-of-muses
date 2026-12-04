@@ -7,9 +7,12 @@ import { parseRosterCsv } from "@/lib/csv";
 import { DEMO_STUDENTS, demoSessions } from "@/lib/demo";
 import { emailOk, normName, normUsername, passwordProblem, phoneProblem, usernameProblem } from "@/lib/accounts";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/logins";
+import { planFor } from "@/lib/plans";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { CATEGORY_LABEL, LEVEL_LABEL, exercise, isCategory, isExercise, isLevel, sortExercises, type Level } from "@/lib/categories";
-import { isGoalKind } from "@/lib/goals";
+import { describeGoal, goalDates, isGoalKind, type Goal } from "@/lib/goals";
+import { flushOutbox, queueAssignment, queueWeeklyReminders, type FlushResult } from "@/lib/messaging";
+import { firstName, listSome, sendTemplate, waConfig, waConfigured, waNumber, weekSoFar } from "@/lib/whatsapp";
 import type { Student } from "@/lib/types";
 import { addDays, isIsoDate, todayIst, weekStart } from "@/lib/week";
 
@@ -20,6 +23,10 @@ function done(to: string, msg: string, kind: "ok" | "error" = "ok"): never {
   redirect(`${path}${path.includes("?") ? "&" : "?"}${kind}=${encodeURIComponent(msg)}${hash ? "#" + hash : ""}`);
 }
 const ROSTER = "/admin/students";
+/* " 12 students will get a WhatsApp message." when messages were queued */
+const told = (n: number | null) => (n ? ` ${n} student${n === 1 ? "" : "s"} will get a WhatsApp message.` : "");
+const planText = (list: string[]) => `your practice plan, ${list.length} exercise${list.length === 1 ? "" : "s"}: ${listSome(list.map((e) => isExercise(e) ? exercise(e).label : e))}`;
+const sameList = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const levelOf = (f: FormData): Level => { const l = str(f, "level"); return isLevel(l) ? l : "beginner"; };
 /* Where to go after a form: an admin page the form named, or a default */
 const backTo = (f: FormData, fallback: string) => { const b = str(f, "back"); return /^\/admin(\/[\w\-/]*)?(\?[\w=&%-]*)?(#[\w-]+)?$/.test(b) ? b : fallback; };
@@ -78,7 +85,8 @@ export async function updateStudent(form: FormData) {
   if (!full_name || !emailOk(email)) done(ROSTER, "Enter a name and a valid email.", "error");
   const bad = phoneProblem(phone);
   if (bad) done(ROSTER, bad, "error");
-  const { error } = await (await createClient()).from("students").update({ full_name, email, phone: phone || null, ...(form.has("level") ? { level: levelOf(form) } : {}) }).eq("id", id);
+  const whatsapp_ok = form.get("whatsapp_ok") === "on" && !!phone;
+  const { error } = await (await createClient()).from("students").update({ full_name, email, phone: phone || null, whatsapp_ok, ...(form.has("level") ? { level: levelOf(form) } : {}) }).eq("id", id);
   done(ROSTER, error ? `Couldn't save: ${error.message}` : `Saved ${full_name}.`, error ? "error" : "ok");
 }
 
@@ -208,8 +216,11 @@ export async function setStudentLevel(form: FormData) {
   await requireAdmin();
   const id = str(form, "id"), level = levelOf(form);
   const back = backTo(form, `/admin/students/${id}`);
-  const { error } = await (await createClient()).from("students").update({ level }).eq("id", id);
-  done(back, error ? `Couldn't change the level: ${error.message}` : `Moved to the ${LEVEL_LABEL[level]} batch.`, error ? "error" : "ok");
+  const db = await createClient();
+  const { data: before } = await db.from("students").select("level, custom_plan").eq("id", id).maybeSingle();
+  const { error } = await db.from("students").update({ level }).eq("id", id);
+  const n = !error && before && before.level !== level ? await queueAssignment({ studentIds: [id] }, `you're now in the ${LEVEL_LABEL[level]} batch${before.custom_plan ? ", with its goals" : ", with its practice plan and goals"}`) : null;
+  done(back, error ? `Couldn't change the level: ${error.message}` : `Moved to the ${LEVEL_LABEL[level]} batch.${told(n)}`, error ? "error" : "ok");
 }
 
 const chosenExercises = (f: FormData) => sortExercises(f.getAll("exercise").map(String).filter(isExercise));
@@ -221,10 +232,13 @@ export async function saveLevelPlan(form: FormData) {
   const back = `/admin/plans#${level}`;
   if (!list.length) done(back, "Choose at least one exercise for the plan.", "error");
   const db = await createClient();
+  const { data: was } = await db.from("level_exercises").select("exercise").eq("level", level);
   const del = await db.from("level_exercises").delete().eq("level", level);
   if (del.error) done(back, `Couldn't save the plan: ${del.error.message}`, "error");
   const { error } = await db.from("level_exercises").insert(list.map((exercise) => ({ level, exercise })));
-  done(back, error ? `Couldn't save the plan: ${error.message}` : `Saved the ${LEVEL_LABEL[level]} plan: ${list.length} exercises.`, error ? "error" : "ok");
+  const changed = !error && !sameList((was ?? []).map((r) => r.exercise), list);
+  const n = changed ? await queueAssignment({ level, levelPlanOnly: true }, planText(list)) : null;
+  done(back, error ? `Couldn't save the plan: ${error.message}` : `Saved the ${LEVEL_LABEL[level]} plan: ${list.length} exercises.${told(n)}`, error ? "error" : "ok");
 }
 
 /* One student's plan: their level's plan, or a custom list of exercises */
@@ -234,6 +248,8 @@ export async function saveStudentPlan(form: FormData) {
   const back = `/admin/students/${id}#plan`;
   if (custom && !list.length) done(back, "Choose at least one exercise, or use the level's plan.", "error");
   const db = await createClient();
+  const { data: stu } = await db.from("students").select("level, custom_plan").eq("id", id).maybeSingle();
+  const was = stu ? await planFor(db, { id, level: stu.level, custom_plan: stu.custom_plan }) : [];
   const del = await db.from("student_exercises").delete().eq("student_id", id);
   if (del.error) done(back, `Couldn't save the plan: ${del.error.message}`, "error");
   if (custom) {
@@ -241,7 +257,9 @@ export async function saveStudentPlan(form: FormData) {
     if (ins.error) done(back, `Couldn't save the plan: ${ins.error.message}`, "error");
   }
   const { error } = await db.from("students").update({ custom_plan: custom }).eq("id", id);
-  done(back, error ? `Couldn't save the plan: ${error.message}` : custom ? `Saved a custom plan with ${list.length} exercises.` : "Now following the level's plan.", error ? "error" : "ok");
+  const now = error || !stu ? [] : await planFor(db, { id, level: stu.level, custom_plan: custom });
+  const n = now.length && !sameList(was, now) ? await queueAssignment({ studentIds: [id] }, planText(now)) : null;
+  done(back, error ? `Couldn't save the plan: ${error.message}` : `${custom ? `Saved a custom plan with ${list.length} exercises.` : "Now following the level's plan."}${told(n)}`, error ? "error" : "ok");
 }
 
 export async function addGoal(form: FormData) {
@@ -274,7 +292,13 @@ export async function addGoal(form: FormData) {
     title: str(form, "title").slice(0, 120) || null, note: str(form, "note").slice(0, 500) || null, created_by: me.userId,
   });
   const scopeText = ex ? exercise(ex).label : category ? CATEGORY_LABEL[category] : "";
-  done(back, error ? `Couldn't add the goal: ${error.message}` : `Goal set${level ? ` for the ${LEVEL_LABEL[level]} batch` : ""}${scopeText ? ` (${scopeText})` : ""}.`, error ? "error" : "ok");
+  let n: number | null = null;
+  if (!error) {
+    const g = { kind, target, category, exercise: ex, starts_on, ends_on } as Goal;
+    const title = str(form, "title").slice(0, 120);
+    n = await queueAssignment(level ? { level } : { studentIds: [student_id!] }, `a new ${level ? "batch" : "personal"} goal: ${title ? `${title} (${describeGoal(g)})` : describeGoal(g)}, ${goalDates(g)}`);
+  }
+  done(back, error ? `Couldn't add the goal: ${error.message}` : `Goal set${level ? ` for the ${LEVEL_LABEL[level]} batch` : ""}${scopeText ? ` (${scopeText})` : ""}.${told(n)}`, error ? "error" : "ok");
 }
 
 export async function deleteGoal(form: FormData) {
@@ -282,4 +306,41 @@ export async function deleteGoal(form: FormData) {
   const back = backTo(form, "/admin/goals");
   const { error } = await (await createClient()).from("goals").delete().eq("id", str(form, "id"));
   done(back, error ? `Couldn't remove the goal: ${error.message}` : "Goal removed.", error ? "error" : "ok");
+}
+
+/* ---------- WhatsApp messages ---------- */
+const MESSAGES = "/admin/messages";
+
+export async function saveMessagingSettings(form: FormData) {
+  await requireAdmin();
+  const { error } = await (await createClient()).from("messaging_settings")
+    .update({ assignments: form.get("assignments") === "on", reminders: form.get("reminders") === "on", updated_at: new Date().toISOString() }).eq("id", true);
+  done(MESSAGES, error ? `Couldn't save: ${error.message}` : "Saved.", error ? "error" : "ok");
+}
+
+const flushText = (r: FlushResult) => [r.sent && `${r.sent} sent`, r.failed && `${r.failed} failed`, r.skipped && `${r.skipped} skipped`].filter(Boolean).join(", ") || "nothing was waiting";
+
+export async function sendWaitingNow() {
+  await requireAdmin();
+  if (!waConfigured()) done(MESSAGES, "WhatsApp isn't set up yet.", "error");
+  const r = await flushOutbox();
+  done(MESSAGES, `Sent what was waiting: ${flushText(r)}.`, r.failed ? "error" : "ok");
+}
+
+export async function sendRemindersNow() {
+  await requireAdmin();
+  if (!waConfigured()) done(MESSAGES, "WhatsApp isn't set up yet.", "error");
+  const queued = await queueWeeklyReminders();
+  const r = await flushOutbox();
+  done(MESSAGES, queued ? `This week's reminder went to ${queued} student${queued === 1 ? "" : "s"}: ${flushText(r)}.` : "Nobody needs a reminder: everyone reachable already has all three stars or was reminded this week.", r.failed ? "error" : "ok");
+}
+
+export async function sendTestMessage(form: FormData) {
+  const me = await requireAdmin();
+  const to = waNumber(str(form, "phone"));
+  if (!to) done(MESSAGES, "Enter a WhatsApp number with its country code, e.g. +91 98765 43210.", "error");
+  if (!waConfigured()) done(MESSAGES, "WhatsApp isn't set up yet.", "error");
+  const kind = str(form, "kind") === "reminder" ? "reminder" : "assignment";
+  const r = await sendTemplate(to, kind, [firstName(me.name), kind === "reminder" ? weekSoFar(2, 3, 30, 45) : "a test message from Riyaz Tracker", waConfig().siteUrl]);
+  done(MESSAGES, r.ok ? `Test message sent to +${to}. It should arrive in a few seconds.` : `The test wasn't sent: ${r.error}`, r.ok ? "ok" : "error");
 }

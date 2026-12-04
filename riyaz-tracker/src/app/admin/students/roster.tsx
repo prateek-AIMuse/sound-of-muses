@@ -9,7 +9,7 @@ import type { Student } from "@/lib/types";
 import { formatDate, istDate } from "@/lib/week";
 import { saveStudentLogin, setArchived, updateStudent } from "../actions";
 
-export type RosterStudent = Pick<Student, "id" | "code" | "full_name" | "email" | "phone" | "level" | "custom_plan" | "is_demo" | "archived_at" | "user_id" | "username" | "enrolled_on">;
+export type RosterStudent = Pick<Student, "id" | "code" | "full_name" | "email" | "phone" | "whatsapp_ok" | "level" | "custom_plan" | "is_demo" | "archived_at" | "user_id" | "username" | "enrolled_on">;
 export const SHOW = { active: "On the roster", archived: "Archived", all: "Everyone" } as const;
 export type Show = keyof typeof SHOW;
 
@@ -80,7 +80,7 @@ export function Roster({ students, initial }: { students: RosterStudent[]; initi
                   {(nameCount.get(s.full_name.toLowerCase()) ?? 0) > 1 && !s.archived_at && <span className="pill" title="Another student has the same name; the ID tells them apart">Same name</span>}
                 </td>
                 <td><LevelPill level={s.level} />{s.custom_plan && <><br /><span className="muted small">Custom plan</span></>}</td>
-                <td className="small">{s.email}{s.phone && <><br /><span className="muted">{s.phone}</span></>}</td>
+                <td className="small">{s.email}{s.phone && <><br /><span className="muted">{s.phone}</span>{s.whatsapp_ok && <span className="pill pill-ok" title="Gets WhatsApp messages" style={{ marginLeft: 6 }}>WhatsApp</span>}</>}</td>
                 <td>{s.is_demo ? <span className="muted small">Sample only</span> : s.user_id ? <span className="pill pill-ok" title="Username">{s.username}</span> : <span className="pill">No login yet</span>}</td>
                 <td className="num small">{formatDate(s.enrolled_on)}</td>
                 <td><Manage s={s} /></td>
@@ -106,6 +106,7 @@ function Manage({ s }: { s: RosterStudent }) {
             <div className="field"><label htmlFor={`n-${s.id}`}>Name</label><input id={`n-${s.id}`} name="full_name" defaultValue={s.full_name} required /></div>
             <div className="field"><label htmlFor={`e-${s.id}`}>Email</label><input id={`e-${s.id}`} name="email" type="email" defaultValue={s.email} required /></div>
             <div className="field"><label htmlFor={`p-${s.id}`}>Phone</label><input id={`p-${s.id}`} name="phone" type="tel" defaultValue={s.phone ?? ""} maxLength={30} /></div>
+            <label className="check small"><input type="checkbox" name="whatsapp_ok" defaultChecked={s.whatsapp_ok} /> Agreed to WhatsApp messages on this number</label>
             <LevelSelect id={`l-${s.id}`} value={s.level} />
             <button className="btn btn-small" type="submit">Save</button>
           </form>
